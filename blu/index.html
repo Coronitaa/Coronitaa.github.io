@@ -15,14 +15,30 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="wrap">
-  <header class="site-header">
-    <a class="brand" href="../">ReFix</a>
-    <nav class="nav" aria-label="Main">
-      <a href="../#refix">ReFix</a><a href="../#bluestar">BlueStar</a><a href="../docs/">Docs</a><a href="../community/">Community</a><a href="./" aria-current="page">BLU</a>
+<header class="masthead" data-product="blu">
+  <div class="wrap masthead-row">
+    <a class="brand" href="../">Coronitaa</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span>Menu</span></button>
+    <nav class="nav" id="site-nav" aria-label="Main">
+      <div class="nav-group">
+        <span class="nav-label" id="nav-label-products">Products</span>
+        <ul aria-labelledby="nav-label-products">
+          <li><a class="p-link" data-product="refix" href="../refix/">ReFix</a></li>
+          <li><a class="p-link" data-product="bluestar" href="../bluestar/">BlueStar</a></li>
+          <li><a class="p-link" data-product="blu" href="../blu/" aria-current="page">BLU</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <span class="nav-label" id="nav-label-resources">Resources</span>
+        <ul aria-labelledby="nav-label-resources">
+          <li><a href="../docs/">Docs</a></li>
+          <li><a href="../community/">Community</a></li>
+        </ul>
+      </div>
     </nav>
-  </header>
-</div>
+  </div>
+  <div class="product-bar"><div class="wrap"><strong><span class="mk" aria-hidden="true"></span>BLU</strong><span>The optional membership</span></div></div>
+</header>
 
 <main id="main">
   <div class="wrap">
@@ -51,6 +67,11 @@
 
       <div class="panel" role="tabpanel" id="panel-new" aria-labelledby="tab-new">
         <form id="form-new" novalidate>
+          <fieldset class="methods" id="methods-new" hidden>
+            <legend>Payment method</legend>
+            <label><input type="radio" name="method-new" value="paypal" checked> PayPal (USD)</label>
+            <label><input type="radio" name="method-new" value="mercadopago"> MercadoPago (ARS, Argentina)</label>
+          </fieldset>
           <div class="field">
             <label for="amount-new">Amount in USD</label>
             <input id="amount-new" name="amount" type="number" inputmode="decimal" min="5" max="500" step="0.01" value="5.00" required aria-describedby="hint-new">
@@ -77,6 +98,11 @@
 
       <div class="panel" role="tabpanel" id="panel-renew" aria-labelledby="tab-renew" hidden>
         <form id="form-renew" novalidate>
+          <fieldset class="methods" id="methods-renew" hidden>
+            <legend>Payment method</legend>
+            <label><input type="radio" name="method-renew" value="paypal" checked> PayPal (USD)</label>
+            <label><input type="radio" name="method-renew" value="mercadopago"> MercadoPago (ARS, Argentina)</label>
+          </fieldset>
           <div class="field">
             <label for="code-renew">Your code</label>
             <input id="code-renew" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BLU-XXXX-XXXX-XXXX-XXXX" required>
@@ -172,16 +198,19 @@
   <div class="wrap">
     <div class="footer-grid">
       <div>
-        <a class="brand" href="../">ReFix</a>
+        <a class="brand" href="../">Coronitaa</a>
         <p>ReFix, BLU and BlueStar are independent projects. They are not affiliated with Valve, Steam, Epic Games, PayPal or any game publisher.</p>
       </div>
       <ul class="footer-links">
+        <li><a class="p-link" data-product="refix" href="../refix/">ReFix</a></li>
+        <li><a class="p-link" data-product="bluestar" href="../bluestar/">BlueStar</a></li>
+        <li><a class="p-link" data-product="blu" href="../blu/">BLU</a></li>
         <li><a href="../docs/">Docs</a></li>
         <li><a href="../community/">Community</a></li>
-        <li><a href="./">BLU</a></li>
         <li><a href="../privacy.html#blu">Privacy</a></li>
         <li><a href="../terms.html#blu">Terms and refunds</a></li>
         <li><a href="https://github.com/Coronitaa/ReFix">ReFix on GitHub</a></li>
+        <li><a href="https://github.com/Coronitaa/BlueStar">BlueStar on GitHub</a></li>
         <li><a href="https://github.com/Coronitaa/ReFix/issues">Contact</a></li>
         <li><a class="admin" href="../bluestar/admin/">Admin</a></li>
       </ul>

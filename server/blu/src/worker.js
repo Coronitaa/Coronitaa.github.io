@@ -1,4 +1,4 @@
-// ReFix BLU server: sells/renews memberships (PayPal), signs BLU2 device tokens, GitHub-gated admin.
+// ReFix BLU server: sells/renews memberships (PayPal, MercadoPago), signs BLU2 device tokens, GitHub-gated admin.
 // Privacy: no accounts, no cookies except the short OAuth state, no logs. The database keeps only HMAC(code),
 // device tags and dates.
 
@@ -61,6 +61,40 @@ export function parseAmount(s) {
 }
 const fmtCents = (c) => (c / 100).toFixed(2);
 
+// ---- MercadoPago pure helpers (tested) ----
+
+// ARS amount ("7000", "7000.50") -> cents; null if malformed or outside min..max (whole pesos from env vars).
+export function parseArs(value, min, max) {
+  const s = String(value ?? "");
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(s) || !Number.isFinite(min) || !Number.isFinite(max)) return null;
+  const cents = Math.round(parseFloat(s) * 100);
+  return cents >= Math.round(min * 100) && cents <= Math.round(max * 100) ? cents : null;
+}
+
+// Signed string per MercadoPago docs: id:<data.id from the URL, lowercased>;request-id:<x-request-id>;ts:<ts>;
+// A value that is absent is left out together with its key.
+export function mpManifest({ dataId, requestId, ts }) {
+  return (dataId ? `id:${String(dataId).toLowerCase()};` : "") + (requestId ? `request-id:${requestId};` : "") + (ts ? `ts:${ts};` : "");
+}
+
+// x-signature = "ts=<ts>,v1=<hex HMAC-SHA256(secret, manifest)>". subtle.verify compares in constant time.
+export async function mpSignatureOk(secret, header, requestId, dataId) {
+  const parts = Object.fromEntries(String(header ?? "").split(",").map((kv) => kv.trim().split("=")));
+  if (!secret || !parts.ts || !/^[0-9a-f]{64}$/i.test(parts.v1 ?? "")) return false;
+  const key = await crypto.subtle.importKey("raw", text.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const sig = Uint8Array.from(parts.v1.match(/../g), (h) => parseInt(h, 16));
+  return crypto.subtle.verify("HMAC", key, sig, text.encode(mpManifest({ dataId, requestId, ts: parts.ts })));
+}
+
+// null = pay out; otherwise the error code. pending = the mp_pending row of payment.external_reference (or null).
+export function mpClaimDecision(payment, { userId, minArs }, pending) {
+  if (!payment || !pending) return "payment_not_completed";
+  if (["pending", "in_process", "authorized"].includes(payment.status)) return "payment_pending";
+  const ours = /^\d+$/.test(String(userId ?? "")) && String(payment.collector_id) === String(userId);
+  const paid = payment.status === "approved" && payment.currency_id === "ARS" && Number(payment.transaction_amount) >= minArs;
+  return ours && paid ? null : "payment_not_completed";
+}
+
 // ---- crypto ----
 
 async function hashCode(env, code) {
@@ -116,23 +150,46 @@ async function createOrder(env, body) {
 const getLicence = (env, hash) => env.DB.prepare("SELECT * FROM licences WHERE code_hash = ?").bind(hash).first();
 const getOrder = (env, id) => env.DB.prepare("SELECT code_hash FROM orders WHERE order_id = ?").bind(id).first();
 
+// Replay: already collected. The code is not stored, so only the end date and the order number come back.
+const replayOf = async (env, row, orderId) => ({ member_exp: (await getLicence(env, row.code_hash)).expires, already_claimed: true, order_id: orderId });
+
+// Typed renewal code -> hash of an existing, non-revoked licence; null when there is none (new membership).
+async function renewHashOf(env, renewCode) {
+  if (renewCode == null) return null;
+  const code = normalizeCode(renewCode);
+  if (!code) throw new Refusal("bad_code");
+  const hash = await hashCode(env, code);
+  const row = await getLicence(env, hash);
+  if (!row) throw new Refusal("unknown", 404);
+  if (row.revoked) throw new Refusal("revoked", 403);
+  return hash;
+}
+
+// Shared by PayPal and MercadoPago: one order row (idempotency) + new licence or additive renewal, atomically.
+async function recordPurchase(env, { orderId, renewHash, cents, captureId, source }, now) {
+  const code = renewHash ? null : makeCode();
+  const hash = renewHash ?? await hashCode(env, code);
+  const orderStmt = env.DB.prepare("INSERT INTO orders (order_id, code_hash, amount_cents, created, capture_id) VALUES (?, ?, ?, ?, ?)").bind(orderId, hash, cents, now, captureId);
+  const licenceStmt = renewHash
+    ? env.DB.prepare("UPDATE licences SET expires = MAX(?, expires) + ? WHERE code_hash = ?").bind(now, YEAR, hash)
+    : env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source) VALUES (?, ?, ?, ?)").bind(hash, now + YEAR, now, source);
+  try {
+    await env.DB.batch([orderStmt, licenceStmt]);   // orders first: a concurrent claim of the same order aborts both
+  } catch {
+    const again = await getOrder(env, orderId);
+    if (!again) throw new Refusal("server", 500);
+    return replayOf(env, again, orderId);
+  }
+  const member_exp = (await getLicence(env, hash)).expires;
+  return code ? { code, member_exp } : { member_exp };
+}
+
 async function claim(env, body, now) {
   const orderId = body.orderId;
   if (!/^[A-Z0-9]{5,40}$/i.test(orderId ?? "")) throw new Refusal("bad_request");
-  // Replay: already collected. The code is not stored, so only the end date and the order number come back.
-  const replay = async (row) => ({ member_exp: (await getLicence(env, row.code_hash)).expires, already_claimed: true, order_id: orderId });
   const done = await getOrder(env, orderId);
-  if (done) return replay(done);
-
-  let renewHash = null;
-  if (body.renewCode != null) {   // checked before capturing any money
-    const code = normalizeCode(body.renewCode);
-    if (!code) throw new Refusal("bad_code");
-    renewHash = await hashCode(env, code);
-    const row = await getLicence(env, renewHash);
-    if (!row) throw new Refusal("unknown", 404);
-    if (row.revoked) throw new Refusal("revoked", 403);
-  }
+  if (done) return replayOf(env, done, orderId);
+  const renewHash = await renewHashOf(env, body.renewCode);   // checked before capturing any money
 
   const path = "/v2/checkout/orders/" + orderId;
   let order = await paypal(env, path);
@@ -145,22 +202,86 @@ async function claim(env, body, now) {
   const cents = capture ? parseAmount(capture.amount?.value) : null;
   if (order.status !== "COMPLETED" || capture?.status !== "COMPLETED" || capture.amount?.currency_code !== "USD" || cents === null)
     throw new Refusal("payment_not_completed", 402);
+  return recordPurchase(env, { orderId, renewHash, cents, captureId: capture.id ?? null, source: "paypal" }, now);
+}
 
-  const code = renewHash ? null : makeCode();
-  const hash = renewHash ?? await hashCode(env, code);
-  const orderStmt = env.DB.prepare("INSERT INTO orders (order_id, code_hash, amount_cents, created, capture_id) VALUES (?, ?, ?, ?, ?)").bind(orderId, hash, cents, now, capture.id ?? null);
-  const licenceStmt = renewHash
-    ? env.DB.prepare("UPDATE licences SET expires = MAX(?, expires) + ? WHERE code_hash = ?").bind(now, YEAR, hash)
-    : env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source) VALUES (?, ?, ?, 'paypal')").bind(hash, now + YEAR, now);
-  try {
-    await env.DB.batch([orderStmt, licenceStmt]);   // orders first: a concurrent claim of the same order aborts both
-  } catch {
-    const again = await getOrder(env, orderId);
-    if (!again) throw new Refusal("server", 500);
-    return replay(again);
+// ---- MercadoPago (Checkout Pro, ARS) ----
+
+// null on 404 (unknown payment); any other failure is a 502.
+async function mp(env, path, init = {}) {
+  const res = await fetch("https://api.mercadopago.com" + path, {
+    ...init,
+    headers: { Authorization: "Bearer " + env.MP_ACCESS_TOKEN, "Content-Type": "application/json", ...init.headers },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Refusal("payment_unavailable", 502);
+  return res.json();
+}
+
+const MP_PENDING_TTL = 30 * DAY;
+const mpLimits = (env) => ({ min: Number(env.MP_MIN_ARS), max: Number(env.MP_MAX_ARS) });
+
+async function mpPreference(env, body, now, url) {
+  const { min, max } = mpLimits(env);
+  const cents = parseArs(body.amount_ars, min, max);
+  if (cents === null) throw new Refusal("bad_amount");
+  const renewHash = await renewHashOf(env, body.renewCode);   // unknown/revoked: nothing is created
+  const ref = hex(crypto.getRandomValues(new Uint8Array(16)));
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM mp_pending WHERE created < ?").bind(now - MP_PENDING_TTL),
+    env.DB.prepare("INSERT INTO mp_pending (ref, renew_hash, amount, created) VALUES (?, ?, ?, ?)").bind(ref, renewHash, cents, now),
+  ]);
+  const back = env.SITE + "/blu/?mp=return";
+  const pref = await mp(env, "/checkout/preferences", {
+    method: "POST",
+    body: JSON.stringify({
+      items: [{ id: ORDER_TAG, title: "ReFix BLU - 1 año", quantity: 1, currency_id: "ARS", unit_price: cents / 100 }],
+      external_reference: ref,
+      back_urls: { success: back, pending: back, failure: back },
+      auto_return: "approved",
+      notification_url: url.origin + "/mp/webhook",
+    }),
+  });
+  if (!/^https:\/\//.test(pref?.init_point ?? "")) throw new Refusal("payment_unavailable", 502);
+  return { init_point: pref.init_point };
+}
+
+async function mpClaim(env, body, now) {
+  const paymentId = String(body.payment_id ?? "");
+  if (!/^\d{1,20}$/.test(paymentId)) throw new Refusal("bad_request");
+  const orderId = "mp:" + paymentId;
+  const done = await getOrder(env, orderId);
+  if (done) return replayOf(env, done, orderId);
+
+  const payment = await mp(env, "/v1/payments/" + paymentId);
+  const ref = /^[0-9a-f]{32}$/.test(payment?.external_reference ?? "") ? payment.external_reference : null;
+  const pending = ref && await env.DB.prepare("SELECT renew_hash FROM mp_pending WHERE ref = ?").bind(ref).first();
+  const refusal = mpClaimDecision(payment, { userId: env.MP_USER_ID, minArs: mpLimits(env).min }, pending || null);
+  if (refusal) throw new Refusal(refusal, 402);
+
+  if (pending.renew_hash) {   // revoked between payment and claim: the money is in, an admin decides
+    const row = await getLicence(env, pending.renew_hash);
+    if (!row || row.revoked) throw new Refusal("revoked", 403);
   }
-  const member_exp = (await getLicence(env, hash)).expires;
-  return code ? { code, member_exp } : { member_exp };
+  // amount_cents stays 0: it feeds the USD revenue stat and this payment is in pesos.
+  return recordPurchase(env, { orderId, renewHash: pending.renew_hash, cents: 0, captureId: paymentId, source: "mercadopago" }, now);
+}
+
+// Refund or chargeback revokes the licence of that payment. A partial refund leaves the payment "approved": revoke by hand.
+async function mpWebhook(request, env, url) {
+  const raw = await request.text();
+  if (raw.length > 65536) throw new Refusal("bad_request", 413);
+  let event = {};
+  try { event = JSON.parse(raw) ?? {}; } catch { /* the id comes from the URL */ }
+  const dataId = url.searchParams.get("data.id");
+  if (!await mpSignatureOk(env.MP_WEBHOOK_SECRET, request.headers.get("x-signature"), request.headers.get("x-request-id"), dataId))
+    throw new Refusal("unauthorized", 401);
+  const id = String(dataId ?? event.data?.id ?? "");
+  if ((url.searchParams.get("type") ?? event.type) !== "payment" || !/^\d{1,20}$/.test(id)) return { ok: true };
+  const payment = await mp(env, "/v1/payments/" + id);   // lookup failure -> 502 so MercadoPago retries
+  if (["refunded", "charged_back"].includes(payment?.status))
+    await env.DB.prepare("UPDATE licences SET revoked = 1 WHERE code_hash = (SELECT code_hash FROM orders WHERE order_id = ?)").bind("mp:" + id).run();
+  return { ok: true };
 }
 
 // ---- device activation ----
@@ -366,7 +487,7 @@ async function readJson(request) {
   try { return JSON.parse(raw) ?? {}; } catch { throw new Refusal("bad_request"); }
 }
 
-const PUBLIC = { "/order": createOrder, "/claim": claim, "/activate": activate, "/status": status };
+const PUBLIC = { "/order": createOrder, "/claim": claim, "/mp/preference": mpPreference, "/mp/claim": mpClaim, "/activate": activate, "/status": status };
 
 export function corsOrigin(origin, env) {
   return origin && (origin === env.SITE || /^http:\/\/localhost(:\d+)?$/.test(origin)) ? origin : null;
@@ -386,12 +507,13 @@ export default {
       if (url.pathname === "/auth/github/login" && request.method === "GET") return githubLogin(env);
       if (url.pathname === "/auth/github/callback" && request.method === "GET") return await githubCallback(request, env);
       if (url.pathname === "/paypal/webhook" && request.method === "POST") return reply(await paypalWebhook(request, env));
+      if (url.pathname === "/mp/webhook" && request.method === "POST") return reply(await mpWebhook(request, env, url));
       if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now));
       const route = PUBLIC[url.pathname];
       if (!route || request.method !== "POST") return reply({ error: "not_found" }, 404);
       const limit = await env.RATE_LIMIT?.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
       if (limit && !limit.success) throw new Refusal("rate_limited", 429);
-      return reply(await route(env, await readJson(request), now));
+      return reply(await route(env, await readJson(request), now, url));
     } catch (e) {
       return e instanceof Refusal ? reply({ error: e.error }, e.status) : reply({ error: "server" }, 500);
     }

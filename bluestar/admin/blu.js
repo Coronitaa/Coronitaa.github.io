@@ -32,6 +32,11 @@ const fmtAgo = (t) => {
 const daysLeft = (exp) => Math.ceil((exp - Date.now() / 1000) / DAY);
 const usd = (cents) => new Intl.NumberFormat('es', { style: 'currency', currency: 'USD' }).format((cents ?? 0) / 100);
 
+// Payment origin of a licence. Unknown future values show as written instead of being mislabelled "Manual".
+const SOURCES = { paypal: 'PayPal', mercadopago: 'MercadoPago', manual: 'Manual' };
+const sourceKey = (l) => String(l.source ?? 'manual').trim().toLowerCase().replace(/[\s_-]+/g, '');
+const sourceLabel = (l) => SOURCES[sourceKey(l)] ?? String(l.source);
+
 function stateOf(l) {
   if (l.revoked) return { key: 'revoked', label: 'Revocada' };
   if (l.expires <= Date.now() / 1000) return { key: 'expired', label: 'Caducada' };
@@ -40,7 +45,7 @@ function stateOf(l) {
 
 /** @param ctx {root, getToken(): string|null, onUnauthorized(), toast(msg)} */
 export function createBluView({ root, getToken, onUnauthorized, toast }) {
-  const s = { q: '', items: [], next: null, stats: null, loading: false, error: null, open: new Set(), seq: 0 };
+  const s = { q: '', src: '', items: [], next: null, stats: null, loading: false, error: null, open: new Set(), seq: 0 };
   let searchTimer = 0;
 
   async function api(path, { method = 'GET', body } = {}) {
@@ -105,7 +110,7 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
       h('dt', { text: label }), h('dd', { text: st ? String(value) : '–', title: hint }));
     return h('dl', { class: 'stats', 'aria-label': 'Resumen' },
       cell('Activas', st?.active), cell('Caducadas', st?.expired), cell('Revocadas', st?.revoked),
-      cell('Dispositivos', st?.devices), cell('Ingresos 30 días', st ? usd(st.revenue_cents_30d) : '', 'Pagos de PayPal de los últimos 30 días'));
+      cell('Dispositivos', st?.devices), cell('Ingresos 30 días', st ? usd(st.revenue_cents_30d) : '', 'Pagos recibidos en los últimos 30 días'));
   }
 
   function deviceTable(l) {
@@ -162,6 +167,7 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
         h('div', { class: 'actions' }, extend, toggle),
         h('dl', { class: 'facts' },
           h('dt', { text: 'Hash completo' }), h('dd', { class: 'mono wrap', text: l.code_hash }),
+          h('dt', { text: 'Origen' }), h('dd', { text: sourceLabel(l) }),
           h('dt', { text: 'Creada' }), h('dd', { text: fmtDate(l.created) }),
           h('dt', { text: 'Nota' }), h('dd', { text: l.note || 'Sin nota' }))));
   }
@@ -181,7 +187,7 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
         h('td', {}, h('span', { class: `state state-${st.key}`, text: st.label })),
         h('td', { text: fmtDate(l.expires) }),
         h('td', { class: 'num', text: st.key === 'active' ? `${dl} d` : '–' }),
-        h('td', { text: l.source === 'paypal' ? 'PayPal' : 'Manual' }),
+        h('td', { class: 'col-src', text: sourceLabel(l) }),
         h('td', { class: 'col-note', text: l.note || '' }),
         h('td', { class: 'num', text: `${l.devices?.length ?? 0}/${SLOTS}` })),
       open ? h('tr', { class: 'detail-row', id: panelId }, h('td', { colspan: 7 }, detail(l))) : null,
@@ -198,15 +204,23 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
     if (!s.items.length) {
       return h('div', { class: 'state-box' }, h('p', {
         text: s.q ? `Ninguna licencia coincide con «${s.q}». Se busca por prefijo del hash o por texto de la nota.`
-          : 'Todavía no hay licencias. Las compras de PayPal aparecerán aquí solas; para un regalo o un pago por otra vía, emite una clave manual.',
+          : 'Todavía no hay licencias. Las compras llegan solas desde el Worker; para un regalo o un pago por otra vía, emite una clave manual.',
       }));
     }
-    return h('div', { class: 'tbl-wrap' },
+    const shown = s.src ? s.items.filter((l) => sourceKey(l) === s.src) : s.items;
+    if (!shown.length) {
+      return h('div', { class: 'state-box' },
+        h('p', { text: `Ninguna de las ${s.items.length} licencias cargadas tiene origen ${SOURCES[s.src] ?? s.src}.${s.next ? ' Quedan más por cargar.' : ''}` }),
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'btn', text: 'Quitar filtro de origen', onclick: () => { s.src = ''; render(); } }),
+          s.next ? h('button', { type: 'button', class: 'btn', text: 'Cargar más', disabled: s.loading, onclick: () => load({ more: true }) }) : null));
+    }
+    return h('div', { class: `tbl-wrap${s.loading ? ' is-loading' : ''}`, 'aria-busy': String(s.loading) },
       h('table', { class: 'tbl' },
         h('thead', {}, h('tr', {}, [
-          ['Clave (hash)'], ['Estado'], ['Caduca'], ['Restan', 'num'], ['Origen'], ['Nota', 'col-note'], ['Disp.', 'num'],
+          ['Clave (hash)'], ['Estado'], ['Caduca'], ['Restan', 'num'], ['Origen', 'col-src'], ['Nota', 'col-note'], ['Disp.', 'num'],
         ].map(([t, c]) => h('th', { scope: 'col', text: t, class: c })))),
-        h('tbody', {}, s.items.flatMap(row))),
+        h('tbody', {}, shown.flatMap(row))),
       s.error ? h('p', { class: 'error pad', role: 'alert', text: s.error }) : null,
       s.next ? h('div', { class: 'more' }, h('button', {
         type: 'button', class: 'btn', text: s.loading ? 'Cargando…' : 'Cargar más', disabled: s.loading, onclick: () => load({ more: true }),
@@ -233,7 +247,12 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
           h('button', { type: 'button', class: 'btn btn-primary', text: 'Emitir clave manual', onclick: openIssue }))),
       workerConfigured ? null : h('p', { class: 'notice', role: 'status', text: 'La URL del Worker es un marcador (WORKER_BASE en blu.js). Hasta configurarla, esta sección no puede cargar datos.' }),
       statsStrip(),
-      h('div', { class: 'list-bar' }, h('label', { for: 'blu-search', class: 'sr-only', text: 'Buscar licencias' }), search),
+      h('div', { class: 'list-bar' },
+        h('div', { class: 'list-search' }, h('label', { for: 'blu-search', class: 'sr-only', text: 'Buscar licencias' }), search),
+        h('div', { class: 'seg', role: 'group', 'aria-label': 'Origen del pago' },
+          [['', 'Todos'], ['paypal', 'PayPal'], ['mercadopago', 'MercadoPago'], ['manual', 'Manual']].map(([k, label]) => h('button', {
+            type: 'button', text: label, 'aria-pressed': String(s.src === k), onclick: () => { s.src = k; render(); },
+          })))),
       listBody());
     if (hadFocus) search.focus();
   }
@@ -288,6 +307,6 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
 
   return {
     show: () => { if (!s.stats && !s.loading) load(); else render(); },
-    reset: () => { s.seq++; s.items = []; s.stats = null; s.loading = false; s.error = null; s.open.clear(); s.q = ''; root.replaceChildren(); },
+    reset: () => { s.seq++; s.items = []; s.stats = null; s.loading = false; s.error = null; s.open.clear(); s.q = ''; s.src = ''; root.replaceChildren(); },
   };
 }

@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS licences (
   expires   INTEGER NOT NULL,             -- unix seconds, end of the membership
   created   INTEGER NOT NULL,
   revoked   INTEGER NOT NULL DEFAULT 0,
-  source    TEXT NOT NULL,                -- paypal | manual
+  source    TEXT NOT NULL,                -- paypal | mercadopago | manual
   note      TEXT
 );
 CREATE TABLE IF NOT EXISTS devices (
@@ -21,6 +21,15 @@ CREATE TABLE IF NOT EXISTS orders (
   code_hash    TEXT NOT NULL,
   amount_cents INTEGER NOT NULL,
   created      INTEGER NOT NULL,
-  capture_id   TEXT                     -- PayPal capture, to revoke on refund/reversal
+  capture_id   TEXT                     -- PayPal capture / MercadoPago payment id (order_id "mp:<id>"), to revoke on refund
 );
 CREATE INDEX IF NOT EXISTS orders_capture ON orders (capture_id);
+-- MercadoPago preferences waiting for payment (ref = external_reference). Rows older than 30 days are purged on each new preference.
+-- Live D1 migration: run this statement alone with
+--   npx wrangler d1 execute refix-blu --remote --command "CREATE TABLE IF NOT EXISTS mp_pending (ref TEXT PRIMARY KEY, renew_hash TEXT, amount INTEGER NOT NULL, created INTEGER NOT NULL)"
+CREATE TABLE IF NOT EXISTS mp_pending (
+  ref        TEXT PRIMARY KEY,            -- random 128 bit hex
+  renew_hash TEXT,                        -- code_hash to renew, NULL = new membership
+  amount     INTEGER NOT NULL,            -- ARS cents
+  created    INTEGER NOT NULL
+);

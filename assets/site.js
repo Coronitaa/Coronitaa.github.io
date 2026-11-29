@@ -1,4 +1,4 @@
-// Shared page script: renders the donation block from SITE_CONFIG. Nothing is shown for empty entries.
+// Shared page script: the donation block (from SITE_CONFIG; nothing is shown for empty entries) and the site navigation.
 "use strict";
 (() => {
   const donations = (window.SITE_CONFIG && window.SITE_CONFIG.donations) || {};
@@ -53,4 +53,31 @@
     root.querySelector("[data-donations-list]").replaceChildren(...rows);
     root.hidden = rows.length === 0;
   });
+})();
+
+// Navigation: the menu below 900px is a disclosure (button + aria-expanded). Escape closes it and returns focus to
+// the button; widening the window resets it. The CSS only collapses the list when scripting is on.
+(() => {
+  const toggle = document.querySelector(".nav-toggle");
+  const nav = document.getElementById("site-nav");
+  if (toggle && nav) {
+    const label = toggle.firstElementChild;
+    const setOpen = (open, refocus) => {
+      toggle.setAttribute("aria-expanded", String(open));
+      nav.classList.toggle("is-open", open);
+      if (label) label.textContent = open ? "Close" : "Menu";
+      if (!open && refocus) toggle.focus();
+    };
+    toggle.addEventListener("click", () => setOpen(toggle.getAttribute("aria-expanded") !== "true"));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && nav.classList.contains("is-open")) setOpen(false, true);
+    });
+    window.matchMedia("(max-width: 899px)").addEventListener("change", () => setOpen(false));
+  }
+
+  // The product sections used to be anchors on the home page; send old links to the pages they became.
+  const moved = { "#refix": "refix/", "#bluestar": "bluestar/", "#interfaces": "bluestar/#interfaces", "#blu": "blu/" };
+  if (document.documentElement.hasAttribute("data-home") && Object.hasOwn(moved, location.hash)) {
+    location.replace(new URL(moved[location.hash], location.href));
+  }
 })();

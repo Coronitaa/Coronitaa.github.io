@@ -10,9 +10,13 @@
     "GITHUB_CLIENT_ID": "Ov23liVcDXbeFR74DeJr",
     "ADMIN_ID": "117136615", // curl https://api.github.com/users/Coronitaa -> "id"
     "ADMIN_URL": "https://coronitaa.github.io/bluestar/admin/",
-    "PAYPAL_API": "https://api-m.paypal.com" // change to https://api-m.paypal.com to charge real money
+    "PAYPAL_API": "https://api-m.paypal.com", // change to https://api-m.paypal.com to charge real money
+    // MercadoPago (ARS). MP_USER_ID = collector id of the seller account (see README). The owner adjusts the range.
+    "MP_USER_ID": "308228597",
+    "MP_MIN_ARS": "8000",
+    "MP_MAX_ARS": "700000"
   },
-  // /order, /claim, /activate, /status: 20 requests per minute per IP (limit/period are fixed in this file).
+  // /order, /claim, /mp/preference, /mp/claim, /activate, /status: 20 requests per minute per IP (limit/period are fixed in this file).
   "ratelimits": [{ "name": "RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
   "d1_databases": [
     { "binding": "DB", "database_name": "refix-blu", "database_id": "a911878d-a980-4b15-a740-b2e9cff9ea05" }

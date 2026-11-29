@@ -21,7 +21,10 @@
     expired: "This membership has ended. Renew it with the same code to start again.",
     invalid_amount: "The amount must be between 5.00 and 500.00 USD.",
     payment_not_completed: "PayPal has not confirmed the payment yet. If you paid, reload this page in a few minutes: your order is remembered.",
-    payment_unavailable: "PayPal is not available right now. Try again later.",
+    payment_unavailable: "The payment service is not available right now. Try again later.",
+    payment_pending: "MercadoPago has not confirmed the payment yet. If you paid, reload this page in a few minutes: your payment is remembered.",
+    bad_amount: "That amount is outside the allowed range.",
+    mp_failed: "The payment was not completed. Nothing was charged.",
     default: "Something went wrong. Try again in a few minutes."
   };
 
@@ -29,6 +32,10 @@
   const config = () => window.SITE_CONFIG || {};
   const apiBase = () => String(config().workerUrl || "").trim().replace(/\/+$/, "");
   const isHttpsUrl = (url) => /^https:\/\/[^\s<>]+$/.test(url);
+  const isMercadoPagoUrl = (url) => /^https:\/\/([a-z0-9-]+\.)*mercadopago\.com(\.[a-z]{2})?\//.test(url);
+  const mpEnabled = () => config().mpEnabled === true;
+  const mpMinArs = () => Number(config().mpMinArs) || 0;
+  const methodOf = (kind) => (mpEnabled() && document.querySelector(`input[name="method-${kind}"]:checked`)?.value) || "paypal";
 
   const alreadyClaimedText = (orderId) =>
     `Tu pago ya se registró. Si no guardaste el código, escribe a ${config().contact || "(contacto pendiente)"} con este número de orden: ${orderId}`;
@@ -71,6 +78,12 @@
     const value = Number(raw);
     if (!Number.isFinite(value) || value < MIN_USD || value > MAX_USD) return null;
     return value.toFixed(2);
+  }
+
+  // Whole or 2-decimal pesos, at least the configured minimum (the Worker enforces the maximum).
+  function parseArs(raw) {
+    const text = String(raw).trim();
+    return /^\d{1,9}(\.\d{1,2})?$/.test(text) && Number(text) >= mpMinArs() ? text : null;
   }
 
   const formatDate = (unix) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "long" }).format(new Date(unix * 1000));
@@ -130,11 +143,52 @@
     }
   }
 
+  // Pending ids "mp:<payment id>" are MercadoPago payments, anything else is a PayPal order.
+  const claimCall = (orderId, renewCode) =>
+    orderId.startsWith("mp:") ? api("/mp/claim", { payment_id: orderId.slice(3) }) : api("/claim", renewCode ? { orderId, renewCode } : { orderId });
+
+  // ---- MercadoPago: redirect to Checkout Pro, claim when it sends the buyer back
+  async function startMercadoPago(kind, amount, renewCode) {
+    say(kind, "Opening MercadoPago...");
+    try {
+      const { init_point } = await api("/mp/preference", renewCode ? { amount_ars: amount, renewCode } : { amount_ars: amount });
+      if (!isMercadoPagoUrl(init_point)) throw new Error("payment_unavailable");
+      location.assign(init_point);
+    } catch (err) {
+      fail(kind, err);
+    }
+  }
+
+  // Back from MercadoPago (?mp=return&payment_id=...&status=...). A new code is shown in "Get BLU", a renewal in "Renew".
+  async function returnFromMercadoPago(params, selectTab) {
+    history.replaceState(null, "", location.pathname);   // a reload must not claim again
+    const paymentId = params.get("payment_id") || "";
+    const status = params.get("status") || "";
+    selectTab($("tab-new"));
+    if (!/^\d{1,20}$/.test(paymentId) || status === "rejected" || status === "failure") return say("new", MESSAGES.mp_failed, true);
+    setPending("mp:" + paymentId);
+    say("new", "Confirming your payment...");
+    try {
+      const result = await api("/mp/claim", { payment_id: paymentId });
+      if (result.already_claimed) return say("new", alreadyClaimedText(result.order_id));
+      if (result.code) {
+        showNewCode(result.code, result.member_exp);
+        return say("new", "Payment received. Thank you.");
+      }
+      clearPending();
+      selectTab($("tab-renew"));
+      showRenewed(result.member_exp);
+      say("renew", "Payment received. Thank you.");
+    } catch (err) {
+      fail("new", err);
+    }
+  }
+
   async function finishPayment(kind, orderId, renewCode) {
     say(kind, "Confirming your payment...");
     if (kind === "new") setPending(orderId);
     try {
-      const result = await api("/claim", renewCode ? { orderId, renewCode } : { orderId });
+      const result = await claimCall(orderId, renewCode);
       $("pp-" + kind).replaceChildren();
       if (kind === "new") {
         if (result.already_claimed) return say("new", alreadyClaimedText(result.order_id));
@@ -239,12 +293,33 @@
     return select;
   }
 
+  // PayPal (USD) or MercadoPago (ARS): the second one changes the amount field and the button.
+  function setupMethods(kind) {
+    const amount = $("amount-" + kind), hint = $("hint-" + kind), label = document.querySelector(`label[for="amount-${kind}"]`);
+    const button = $("form-" + kind).querySelector('button[type="submit"]');
+    const paypal = { label: label.textContent, hint: hint.textContent, button: button.textContent };
+    const usdField = { min: amount.min, max: amount.max, step: amount.step, value: amount.value };
+    const arsHint = `Paid in Argentine pesos through MercadoPago (Argentina only). Minimum ${mpMinArs()} ARS for one year; anything above it is a donation.`;
+    $("methods-" + kind).hidden = false;
+    $("form-" + kind).addEventListener("change", (event) => {
+      if (event.target.name !== "method-" + kind) return;
+      const ars = event.target.value === "mercadopago";
+      label.textContent = ars ? "Amount in ARS" : paypal.label;
+      hint.textContent = ars ? arsHint : paypal.hint;
+      button.textContent = ars ? "Continue to MercadoPago" : paypal.button;
+      Object.assign(amount, ars ? { min: String(mpMinArs()), max: "", step: "1", value: String(mpMinArs()) } : usdField);
+      say(kind, "");
+    });
+  }
+
   function setupForms() {
     const needAmount = (kind) => {
-      const amount = parseAmount($("amount-" + kind).value);
-      if (!amount) say(kind, MESSAGES.invalid_amount, true);
+      const ars = methodOf(kind) === "mercadopago";
+      const amount = (ars ? parseArs : parseAmount)($("amount-" + kind).value);
+      if (!amount) say(kind, ars ? `The amount must be at least ${mpMinArs()} ARS.` : MESSAGES.invalid_amount, true);
       return amount;
     };
+    const pay = (kind, amount, code) => (methodOf(kind) === "mercadopago" ? startMercadoPago : startPayment)(kind, amount, code);
     const needCode = (kind) => {
       const code = normaliseCode($("code-" + kind).value);
       if (!code) say(kind, "That does not look like a BLU code. It has the form BLU-XXXX-XXXX-XXXX-XXXX.", true);
@@ -255,14 +330,14 @@
     $("form-new").addEventListener("submit", (event) => {
       event.preventDefault();
       const amount = needAmount("new");
-      if (amount) startPayment("new", amount, null);
+      if (amount) pay("new", amount, null);
     });
     $("form-renew").addEventListener("submit", (event) => {
       event.preventDefault();
       $("result-renew").hidden = true;
       const code = needCode("renew");
       const amount = code && needAmount("renew");
-      if (code && amount) startPayment("renew", amount, code);
+      if (code && amount) pay("renew", amount, code);
     });
     $("form-check").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -282,6 +357,7 @@
     ["new", "renew"].forEach((kind) => {
       $("form-" + kind).addEventListener("input", () => { $("pp-" + kind).replaceChildren(); });
     });
+    if (mpEnabled()) ["new", "renew"].forEach(setupMethods);
     $("copy").addEventListener("click", (event) => copyText($("code").textContent, event.currentTarget));
     $("download").addEventListener("click", downloadCode);
     $("saved").addEventListener("change", (event) => { if (event.currentTarget.checked) markSaved(); });
@@ -293,7 +369,7 @@
     selectTab(document.getElementById("tab-new"));
     say("new", "Recovering your code...");
     try {
-      const result = await api("/claim", { orderId });
+      const result = await claimCall(orderId, null);
       if (result.already_claimed) {
         clearPending();
         say("new", alreadyClaimedText(result.order_id));
@@ -315,6 +391,8 @@
     $("config-notice").textContent = MESSAGES.not_configured;
     $("config-notice").hidden = false;
   }
-  if (new URLSearchParams(location.search).has("cancelled")) say("new", "Payment cancelled. Nothing was charged.");
+  const query = new URLSearchParams(location.search);
+  if (query.get("mp") === "return") returnFromMercadoPago(query, selectTab);
+  else if (query.has("cancelled")) say("new", "Payment cancelled. Nothing was charged.");
   else resumePending(selectTab);
 })();

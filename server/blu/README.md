@@ -1,6 +1,6 @@
 # ReFix BLU server
 
-Cloudflare Worker + D1. Pay-what-you-want membership (5 to 500 USD via PayPal, one year, up to 2 PCs). The
+Cloudflare Worker + D1. Pay-what-you-want membership (5 to 500 USD via PayPal, or ARS via MercadoPago Checkout Pro for Argentina; one year, up to 2 PCs). The
 membership code is the identity: the database stores only `HMAC(CODE_KEY, code)`, device tags and dates.
 The overlay checks the signed `BLU2` token offline with the public key in `src/overlay/blu_keys.h`.
 
@@ -8,10 +8,10 @@ The overlay checks the signed `BLU2` token offline with the public key in `src/o
 code's slots it answers 409 `slot_lost` and changes nothing. Only a typed-code activation (no `refresh`) may add a
 device and evict the oldest `first_seen`.
 
-`/order`, `/claim`, `/activate` and `/status` are rate limited (Workers Rate Limiting binding `RATE_LIMIT`, 20 per
+`/order`, `/claim`, `/mp/preference`, `/mp/claim`, `/activate` and `/status` are rate limited (Workers Rate Limiting binding `RATE_LIMIT`, 20 per
 minute per `CF-Connecting-IP`, edit `wrangler.jsonc` to change); over the limit: 429 `rate_limited`.
 
-Endpoints: `/order`, `/claim`, `/activate`, `/status`, `/auth/github/login`, `/auth/github/callback`,
+Endpoints: `/order`, `/claim` (PayPal), `/mp/preference`, `/mp/claim`, `/mp/webhook` (MercadoPago), `/paypal/webhook`, `/activate`, `/status`, `/auth/github/login`, `/auth/github/callback`,
 `/admin/*` (GitHub bearer token, only the login in `ADMIN_LOGIN`).
 
 ## Setup (once)
@@ -42,7 +42,26 @@ from whatever else that account logs). Run inside this folder.
    in `src/overlay/blu_keys.h` (then rebuild ReFix).
 9. Test with a Sandbox buyer, then set `PAYPAL_API` to `https://api-m.paypal.com` with Live credentials and redeploy.
 
-Plain vars in `wrangler.jsonc`: `SITE`, `ADMIN_LOGIN` (Coronitaa), `ADMIN_ID`, `ADMIN_URL`, `PAYPAL_API`.
+10. MercadoPago (Checkout Pro, ARS; optional, skip it and keep `mpEnabled: false` in `assets/config.js`):
+   - Existing database: run once `npx wrangler d1 execute refix-blu --remote --command "CREATE TABLE IF NOT EXISTS mp_pending (ref TEXT PRIMARY KEY, renew_hash TEXT, amount INTEGER NOT NULL, created INTEGER NOT NULL)"`
+     (a new database already gets it from `schema.sql`).
+   - At mercadopago.com.ar/developers > Tus integraciones > Crear aplicacion (Checkout Pro, "Pagos online").
+   - Credenciales de produccion: copy the Access Token and store it: `npx wrangler secret put MP_ACCESS_TOKEN`.
+   - `MP_USER_ID` (var in `wrangler.jsonc`): the numeric id of the seller account. It is the "User ID" shown in the app's
+     credentials / the Detalles de la aplicacion page, or `curl -H "Authorization: Bearer <token>" https://api.mercadopago.com/users/me` -> `"id"`.
+     Payments whose collector is not this id are refused.
+   - Webhooks > Configurar notificaciones > modo produccion: URL `https://<worker>.workers.dev/mp/webhook`, event
+     "Pagos". Copy the "Clave secreta" and store it: `npx wrangler secret put MP_WEBHOOK_SECRET`. (Each new purchase also
+     sends its own `notification_url`, signed with the same secret.)
+   - Adjust `MP_MIN_ARS` / `MP_MAX_ARS` (whole pesos, default 8000 and 700000) and the same minimum as `mpMinArs` in
+     `assets/config.js`. Then `npx wrangler deploy` and set `mpEnabled: true`.
+   - Flow: the page calls `/mp/preference` and redirects to MercadoPago; on return (`?mp=return&payment_id=...`) it calls
+     `/mp/claim`, which re-reads the payment from MercadoPago (approved, ARS, amount >= minimum, collector = `MP_USER_ID`,
+     `external_reference` created by this Worker) and is idempotent through `orders` (`order_id` = `mp:<payment id>`).
+   - A refund or chargeback (payment status `refunded` / `charged_back`) revokes the code via the webhook. A partial refund
+     leaves the payment `approved`: revoke by hand. MercadoPago orders store `amount_cents` = 0 (the stat is USD).
+
+Plain vars in `wrangler.jsonc`: `SITE`, `ADMIN_LOGIN` (Coronitaa), `ADMIN_ID`, `ADMIN_URL`, `PAYPAL_API`, `MP_USER_ID`, `MP_MIN_ARS`, `MP_MAX_ARS`.
 `ADMIN_ID` is the numeric GitHub id (admin access needs login and id to match): open
 `https://api.github.com/users/Coronitaa` and copy the `"id"` value.
 Never regenerate `CODE_KEY` once codes exist (every code would stop matching). Back up the signing key: losing it
@@ -50,7 +69,7 @@ means a new ReFix build; leaking it lets anyone mint tokens.
 
 ## Day to day
 
-- Gift / USDT / MercadoPago: use the admin page (`POST /admin/licences`), or `CODE_KEY=... node tools/mint.mjs 365`
+- Gift / USDT / MercadoPago without the checkout (transfer, QR): use the admin page (`POST /admin/licences`), or `CODE_KEY=... node tools/mint.mjs 365`
   and run the SQL it prints.
 - Refund or chargeback: revoke from the admin page. A token already on a PC works until its `token_exp` (7 days max).
 - The code is shown once at purchase; the server cannot recover it. A repeated `/claim` returns `already_claimed`, the end

@@ -1,230 +1,117 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-home>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReFix and BlueStar: Steam and Epic copies in one lobby</title>
-<meta name="description" content="ReFix implements the Steam and Epic online APIs locally and carries multiplayer over its own LAN and P2P transport, so Steam and Epic copies of a game can play together. BlueStar is the launcher that bundles it.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f43ff'/%3E%3C/svg%3E">
+<title>ReFix, BlueStar and BLU: Steam and Epic copies in one lobby</title>
+<meta name="description" content="ReFix lets Steam and Epic copies of a game play together over its own LAN and P2P transport. BlueStar is the launcher that bundles it. BLU is the optional cosmetic membership.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='11' height='32' fill='%231f43ff'/%3E%3Crect x='11' width='10' height='32' fill='%23006f68'/%3E%3Crect x='21' width='11' height='32' fill='%23b3126f'/%3E%3C/svg%3E">
 <link rel="preload" href="assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="wrap">
-  <header class="site-header">
-    <a class="brand" href="./">ReFix</a>
-    <nav class="nav" aria-label="Main">
-      <a href="#refix">ReFix</a><a href="#bluestar">BlueStar</a><a href="docs/">Docs</a><a href="community/">Community</a><a href="blu/">BLU</a>
+<header class="masthead">
+  <div class="wrap masthead-row">
+    <a class="brand" href="./" aria-current="page">Coronitaa</a>
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav"><span>Menu</span></button>
+    <nav class="nav" id="site-nav" aria-label="Main">
+      <div class="nav-group">
+        <span class="nav-label" id="nav-label-products">Products</span>
+        <ul aria-labelledby="nav-label-products">
+          <li><a class="p-link" data-product="refix" href="refix/">ReFix</a></li>
+          <li><a class="p-link" data-product="bluestar" href="bluestar/">BlueStar</a></li>
+          <li><a class="p-link" data-product="blu" href="blu/">BLU</a></li>
+        </ul>
+      </div>
+      <div class="nav-group">
+        <span class="nav-label" id="nav-label-resources">Resources</span>
+        <ul aria-labelledby="nav-label-resources">
+          <li><a href="docs/">Docs</a></li>
+          <li><a href="community/">Community</a></li>
+        </ul>
+      </div>
     </nav>
-  </header>
-</div>
+  </div>
+</header>
 
 <main id="main">
-  <section class="hero on-dark" aria-labelledby="hero-title">
-    <div class="wrap">
-      <h1 id="hero-title">Your Steam copy and their Epic copy, in one lobby.</h1>
-      <div class="hero-row">
-        <p class="hero-lead">ReFix implements the Steam and Epic online APIs on your PC and carries the multiplayer over its own LAN and P2P transport. Both stores end up on the same transport, so a Steam copy and an Epic copy of the same game can play together.</p>
-        <div>
-          <div class="hero-actions">
-            <a class="btn" href="https://github.com/Coronitaa/ReFix/releases">Download ReFix</a>
-            <a class="btn btn--ghost" href="https://github.com/Coronitaa/BlueStar/releases/latest">Get BlueStar</a>
-          </div>
-          <p class="hero-note">Use it only with games you own a licence for, on any platform. Everyone playing together needs the same game version and the same ReFix version.</p>
-        </div>
-      </div>
-
-      <figure class="route-fig">
-        <figcaption class="sr-only">How two copies of one game reach the same lobby through ReFix</figcaption>
-        <ol class="route">
-          <li>
-            <h3>Two copies of one game</h3>
-            <div class="chip">Steam copy<small>calls the Steam API</small></div>
-            <div class="chip">Epic copy<small>calls the EOS API</small></div>
-          </li>
-          <li>
-            <h3>ReFix, on your PC</h3>
-            <p>Answers those calls locally: identity, lobbies and achievements. The game never reaches the stores' online services.</p>
-          </li>
-          <li>
-            <h3>ReFix transport</h3>
-            <div class="chip">LAN or virtual LAN</div>
-            <div class="chip">Internet P2P</div>
-            <div class="chip">Steam P2P<small>optional, through Spacewar</small></div>
-          </li>
-          <li>
-            <h3>One lobby</h3>
-            <p>Players from both stores in the same room, invited and joined from the overlay.</p>
-          </li>
-        </ol>
-      </figure>
+  <div class="wrap">
+    <div class="home-head">
+      <h1>Steam and Epic copies of a game, in one lobby.</h1>
+      <p class="lede">ReFix makes it work. BlueStar is the launcher that sets it up for you. BLU is the optional membership that supports it. Three separate projects, so start with the one you came for.</p>
     </div>
-  </section>
 
-  <section class="section" id="refix" aria-labelledby="refix-title">
+    <div class="plates">
+      <section class="plate-p plate-p--refix" id="refix" data-product="refix" aria-labelledby="p-refix">
+        <span class="mk" aria-hidden="true"></span>
+        <h2 id="p-refix">ReFix</h2>
+        <p class="kind">The emulator and overlay</p>
+        <p>It answers the Steam and Epic online APIs on your PC and carries the multiplayer over its own LAN and P2P transport. The overlay on top shows players, invites and achievements.</p>
+        <div class="actions">
+          <a class="btn" href="refix/">How ReFix works</a>
+          <a class="btn btn--ghost" href="https://github.com/Coronitaa/ReFix/releases">Download ReFix</a>
+        </div>
+      </section>
+
+      <section class="plate-p plate-p--bluestar" id="bluestar" data-product="bluestar" aria-labelledby="p-bluestar">
+        <span class="mk" aria-hidden="true"></span>
+        <h2 id="p-bluestar">BlueStar</h2>
+        <p class="kind">The launcher that carries ReFix</p>
+        <p>A desktop launcher for Windows and Linux. It bundles ReFix and the community catalogue, so finding a game, setting up multiplayer and launching it happen in one app.</p>
+        <div class="actions">
+          <a class="btn" href="bluestar/">What BlueStar does</a>
+          <a class="btn btn--ghost" href="https://github.com/Coronitaa/BlueStar/releases/latest">Get BlueStar</a>
+        </div>
+      </section>
+
+      <section class="plate-p plate-p--blu" id="blu" data-product="blu" aria-labelledby="p-blu">
+        <span class="mk" aria-hidden="true"></span>
+        <h2 id="p-blu">BLU</h2>
+        <p class="kind">The optional membership</p>
+        <p class="fact">5 USD minimum per year</p>
+        <p>You choose the amount. It is cosmetic: overlay styles, colours and sound packs. It works on 2 PCs, and ReFix itself stays free.</p>
+        <div class="actions">
+          <a class="btn" href="blu/">Get or renew BLU</a>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <section class="section section--tint" aria-labelledby="fit-title">
     <div class="wrap">
       <div class="section-head">
         <div>
-          <span class="sec-no">01 / ReFix</span>
-          <h2 id="refix-title">The game keeps calling the APIs it already knows.</h2>
+          <span class="sec-no">How they fit</span>
+          <h2 id="fit-title">Each one stands alone.</h2>
         </div>
-        <p class="lede">ReFix answers them locally and moves the traffic over a transport of its own. Nothing in the game is patched beyond swapping the Steam and EOS DLLs for proxies, and the uninstaller puts the originals back.</p>
+        <p class="lede">Nothing here needs the other two. BlueStar installs ReFix for you, and BLU adds looks to its overlay.</p>
       </div>
-      <dl class="spec">
-        <div class="row row--lead">
-          <dt>Crossplay</dt>
-          <dd>Steam and Epic copies of the same game join the same lobby.</dd>
-        </div>
-        <div class="row">
-          <dt>Local Steam and Epic APIs</dt>
-          <dd>The game talks to ReFix, not to the stores' online services.</dd>
-        </div>
-        <div class="row">
-          <dt>Its own transport</dt>
-          <dd>Lobbies, invites and game traffic go over LAN or ReFix's P2P layer, with optional Steam P2P through Spacewar (AppID 480).</dd>
-        </div>
-        <div class="row">
-          <dt>Profiles</dt>
-          <dd>One profile per player on the same PC, each with its own SteamID, saves, stats, items and achievements. You can import a profile from another game.</dd>
-        </div>
-        <div class="row">
-          <dt>Profile sync</dt>
-          <dd>Optional. Keep each profile in one <code>.rfxp</code> file in Google Drive, OneDrive or any folder you choose.</dd>
-        </div>
-        <div class="row">
-          <dt>Mods</dt>
-          <dd>A built-in mod loader and a header-only Mod SDK. Mods load without patching game binaries on disk.</dd>
-        </div>
-        <div class="row">
-          <dt>Linux</dt>
-          <dd><code>AutoDeploy.sh</code> sets up Windows games that run under Proton or Wine.</dd>
-        </div>
-      </dl>
-      <p class="spec-foot">What ReFix cannot do: ranked matchmaking, server-side inventories and leaderboards stay offline, and it does not bypass anti-cheat. The <a href="docs/#faq">docs list the known limits</a>.</p>
-    </div>
-  </section>
-
-  <section class="section section--tint" aria-labelledby="overlay-title">
-    <div class="wrap">
-      <span class="sec-no">02 / Overlay</span>
-      <h2 id="overlay-title" class="h2-gap">An overlay that opens over the game.</h2>
-      <div class="overlay-grid">
-        <div>
-          <p class="keys"><kbd>Shift</kbd><span aria-hidden="true">+</span><kbd>Tab</kbd></p>
-          <p class="overlay-alt">Or the Xbox or PS button of a controller. It draws over borderless and fullscreen-window games; a game in exclusive fullscreen minimises while the overlay is open.</p>
-        </div>
-        <ul class="facts">
-          <li>
-            <h3>Players and invites</h3>
-            <p>See who is playing on your network, join their match or invite them. Invites arrive as a notification in the other player's game.</p>
-          </li>
-          <li>
-            <h3>Achievements</h3>
-            <p>A notice with icon and rarity when you unlock one, the recent ones, and the full list with progress, saved per profile.</p>
-          </li>
-          <li>
-            <h3>Styles and sounds</h3>
-            <p>Settings has Appearance and Sound pages: overlay styles, colours, opacity and sound packs. Some styles and packs are part of <a href="blu/">BLU</a>.</p>
-          </li>
-          <li>
-            <h3>Controller</h3>
-            <p>Navigate it with Xbox and XInput controllers, DualShock 4 and DualSense. The overlay speaks English and Spanish.</p>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="section band-ink on-dark" id="bluestar" aria-labelledby="bs-title">
-    <div class="wrap">
-      <span class="sec-no">03 / BlueStar</span>
-      <div class="bs-head">
-        <img src="assets/img/bluestar-icon.webp" width="160" height="160" alt="BlueStar app icon: a white star on a blue tile" loading="lazy" decoding="async">
-        <h2 id="bs-title">The launcher that carries ReFix.</h2>
-      </div>
-      <div class="bs-grid">
-        <div>
-          <p>BlueStar is a desktop launcher for Windows and Linux. It bundles ReFix and the community catalogue, so finding a game, setting up multiplayer for it and launching it happen in one app.</p>
-          <a class="btn" href="https://github.com/Coronitaa/BlueStar/releases/latest">Get BlueStar</a>
-        </div>
-        <ul class="bs-list">
-          <li>
-            <h3>Community catalogue</h3>
-            <p>A local snapshot, so search and filters are instant and work offline. Each game shows its Steam reviews and how other players rated ReFix in it.</p>
-          </li>
-          <li>
-            <h3>One library</h3>
-            <p>Games installed by BlueStar, in your Steam libraries or in any folder you add, all in one place. It detects the engine: Unity Mono or IL2CPP, Unreal, Godot or native.</p>
-          </li>
-          <li>
-            <h3>ReFix in one click</h3>
-            <p>Pick LAN + Online, LAN Offline or Online Legacy. BlueStar never asks for administrator rights while deploying ReFix.</p>
-          </li>
-          <li>
-            <h3>Mods</h3>
-            <p>Install from the Steam Workshop, Thunderstore, Nexus Mods or CurseForge, or drop in a <code>.zip</code>, <code>.7z</code> or <code>.dll</code>. Every file is tracked with its SHA-256, and a failed install rolls the game folder back.</p>
-          </li>
-          <li>
-            <h3>Prerequisites</h3>
-            <p>Checks for Visual C++, WebView2, DirectX and the .NET runtime, and installs what a game needs from official sources.</p>
-          </li>
-        </ul>
-      </div>
-    </div>
-  </section>
-
-  <section class="section section--tint" id="interfaces" aria-labelledby="interfaces-title">
-    <div class="wrap">
-      <div class="section-head">
-        <div>
-          <span class="sec-no">04 / Interfaces</span>
-          <h2 id="interfaces-title">What it looks like.</h2>
-        </div>
-        <p class="lede">Real BlueStar and ReFix captures. Game artwork in the captures belongs to its owners.</p>
-      </div>
-      <div class="figs">
-        <figure class="fig fig--a">
-          <img src="assets/img/bluestar-dashboard-1600.webp" srcset="assets/img/bluestar-dashboard-800.webp 800w, assets/img/bluestar-dashboard-1600.webp 1600w" sizes="(max-width: 900px) 92vw, 70vw" width="1600" height="900" loading="lazy" decoding="async" alt="BlueStar dashboard with a greeting, recent game instances showing their engine and a Ready status, and a catalogue search box below.">
-          <figcaption><b>Fig. 1, BlueStar dashboard</b>Recent instances with their engine and status, and catalogue search underneath.</figcaption>
-        </figure>
-        <figure class="fig fig--b">
-          <img src="assets/img/bluestar-catalog-1600.webp" srcset="assets/img/bluestar-catalog-800.webp 800w, assets/img/bluestar-catalog-1600.webp 1600w" sizes="(max-width: 900px) 92vw, 70vw" width="1600" height="900" loading="lazy" decoding="async" alt="BlueStar Explore Catalog page: a grid of game tiles with review ratings and tags, and a genre filter panel on the right.">
-          <figcaption><b>Fig. 2, Explore catalogue</b>Search and filter the catalogue snapshot by genre, tag and review score.</figcaption>
-        </figure>
-        <figure class="fig fig--c">
-          <img src="assets/overlay-main.webp" width="1600" height="900" loading="lazy" decoding="async" alt="ReFix overlay over a running game: community hub shortcuts, achievements progress, players on the LAN and the Steam friends list (names blurred).">
-          <figcaption><b>Fig. 3, ReFix overlay</b>Community hub, achievements, LAN players and Steam friends over a running game. Friend names blurred.</figcaption>
-        </figure>
-      </div>
-    </div>
-  </section>
-
-  <section class="section band-blue on-dark" id="blu" aria-labelledby="blu-title">
-    <div class="wrap">
-      <span class="sec-no">05 / BLU</span>
-      <h2 id="blu-title" class="sr-only">BLU membership</h2>
-      <div class="blu-grid">
-        <p class="price">5 USD<small>minimum per year. You choose the amount.</small></p>
-        <div class="blu-copy">
-          <p>BLU is the optional membership that supports the project. It is cosmetic: overlay styles, colours, sound packs and applying packs made by the community. ReFix itself stays free.</p>
-          <p>It works on 2 PCs, and a renewal adds to the time you already have left.</p>
-          <div class="blu-actions">
-            <a class="btn" href="blu/">Get or renew BLU</a>
-            <span class="tag">BLU+ coming soon</span>
-          </div>
-        </div>
-      </div>
+      <ul class="rel">
+        <li>
+          <a class="p-link" data-product="refix" href="refix/">ReFix</a>
+          <p>Works on its own. Install it into a game by hand with the <a href="docs/#install">install guide</a>, or let BlueStar do it.</p>
+        </li>
+        <li>
+          <a class="p-link" data-product="bluestar" href="bluestar/">BlueStar</a>
+          <p>Bundles ReFix and deploys it for you. BlueStar never asks for administrator rights while doing it.</p>
+        </li>
+        <li>
+          <a class="p-link" data-product="blu" href="blu/">BLU</a>
+          <p>Optional and cosmetic. ReFix and BlueStar stay free whether or not you have it.</p>
+        </li>
+      </ul>
+      <p class="spec-foot">Use ReFix only with games you own a licence for, on any platform. Everyone playing together needs the same game version and the same ReFix version.</p>
     </div>
   </section>
 
   <section class="section" aria-labelledby="community-title">
     <div class="wrap">
       <div class="strip">
-        <h2 id="community-title">Community <span class="tag">Coming soon</span></h2>
+        <h2 id="community-title">Docs and community</h2>
         <div>
-          <p>A mod gallery and a shelf of resources for ReFix and BlueStar. Community packs are third-party material, and the policy explains what a signature does and does not mean.</p>
-          <a class="link-arrow" href="community/">See what is planned</a>
+          <p>The docs cover installing ReFix, picking a mode and playing. Community, a mod gallery and a shelf of resources, is coming soon.</p>
+          <p><a class="link-arrow" href="docs/">Read the docs</a> <span aria-hidden="true">&nbsp;&nbsp;</span> <a class="link-arrow" href="community/">See what is planned for Community</a></p>
         </div>
       </div>
     </div>
@@ -245,13 +132,15 @@
   <div class="wrap">
     <div class="footer-grid">
       <div>
-        <a class="brand" href="./">ReFix</a>
+        <a class="brand" href="./">Coronitaa</a>
         <p>ReFix, BLU and BlueStar are independent projects. They are not affiliated with Valve, Steam, Epic Games, PayPal or any game publisher.</p>
       </div>
       <ul class="footer-links">
+        <li><a class="p-link" data-product="refix" href="refix/">ReFix</a></li>
+        <li><a class="p-link" data-product="bluestar" href="bluestar/">BlueStar</a></li>
+        <li><a class="p-link" data-product="blu" href="blu/">BLU</a></li>
         <li><a href="docs/">Docs</a></li>
         <li><a href="community/">Community</a></li>
-        <li><a href="blu/">BLU</a></li>
         <li><a href="privacy.html">Privacy</a></li>
         <li><a href="terms.html">Terms</a></li>
         <li><a href="https://github.com/Coronitaa/ReFix">ReFix on GitHub</a></li>

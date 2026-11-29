@@ -16,15 +16,15 @@
 <main id="login" class="login" hidden>
   <div class="login-card">
     <p class="login-brand">BlueStar <span>admin</span></p>
-    <h1>Panel de BlueStar</h1>
-    <p class="lead">Catálogo de juegos y membresías BLU. El acceso se concede a una sola cuenta de GitHub: la del administrador.</p>
+    <h1>Acceso del administrador</h1>
+    <p class="lead">Aquí se edita el catálogo de juegos y se gestionan las membresías BLU. Solo entra la cuenta de GitHub del administrador.</p>
     <p id="login-error" class="error" role="alert" hidden></p>
     <div class="row">
       <a id="login-github" class="btn btn-primary" href="#">Entrar con GitHub</a>
       <button type="button" id="local-mode" class="btn btn-quiet" hidden>Probar el catálogo en local, sin GitHub</button>
     </div>
     <p class="hint">GitHub pide permiso <code>public_repo</code> para publicar el catálogo en <code>Coronitaa/Coronitaa.github.io</code>.
-      El token vive solo en esta pestaña y se borra al salir o al cerrarla.</p>
+      El token se queda en esta pestaña y se borra al salir o al cerrarla.</p>
   </div>
 </main>
 
@@ -50,10 +50,10 @@
             <label for="add-appid">Añadir juego por AppID de Steam</label>
             <div class="row">
               <input id="add-appid" inputmode="numeric" pattern="[0-9]+" placeholder="4465480" required>
-              <button type="submit" class="btn btn-primary">Añadir</button>
+              <button type="submit" class="btn btn-primary">Añadir juego</button>
             </div>
           </form>
-          <div class="seg source" role="group" aria-label="Lista">
+          <div class="seg source" role="group" aria-label="Origen de la lista">
             <button type="button" data-source="catalog" aria-pressed="true">Catálogo del panel</button>
             <button type="button" data-source="explore" aria-pressed="false">Todo Explorar</button>
           </div>
@@ -75,7 +75,7 @@
     <section id="view-blu" class="view" aria-label="Membresías BLU" hidden></section>
 
     <section id="view-settings" class="view" aria-label="Ajustes" hidden>
-      <header class="view-head"><div><h1>Ajustes</h1><p class="hint">Sesión y conexiones de este panel.</p></div></header>
+      <header class="view-head"><div><h1>Ajustes</h1><p class="hint">Cuenta, modo y conexiones de esta sesión.</p></div></header>
       <dl class="facts facts-wide">
         <dt>Cuenta de GitHub</dt><dd id="set-user"></dd>
         <dt>Modo</dt><dd id="set-mode"></dd>
@@ -114,7 +114,7 @@
 <dialog id="issue-dialog" class="dialog" aria-labelledby="issue-title">
   <h2 id="issue-title">Emitir clave manual</h2>
   <form id="issue-form" autocomplete="off">
-    <p class="hint">Para pagos fuera de PayPal (USDT, MercadoPago) o regalos. La clave se muestra una sola vez.</p>
+    <p class="hint">Para pagos que no entran solos (USDT, transferencias) y para regalos. La clave se muestra una sola vez.</p>
     <div class="grid">
       <div class="field"><label for="issue-days">Días de membresía</label>
         <input id="issue-days" type="number" min="1" max="3650" step="1" value="365" required></div>
@@ -133,7 +133,7 @@
     <p id="issue-exp" class="hint"></p>
     <div class="row end">
       <button type="button" id="issue-copy" class="btn">Copiar clave</button>
-      <button type="button" id="issue-done" class="btn btn-primary">Ya la guardé</button>
+      <button type="button" id="issue-done" class="btn btn-primary">Clave guardada</button>
     </div>
   </div>
 </dialog>
