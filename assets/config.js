@@ -7,7 +7,7 @@ window.SITE_CONFIG = {
   contact: "",
 
   // PayPal REST app client id (public, safe in the page). TODO(owner): paste it; BLU payments stay disabled until then.
-  paypalClientId: "BAAAIaIMidBLO_jgEzuRsBmUMBKVl-tXbdn-o42DMHSHFMK4jTqWpckNLLTWsKIcbA9pxg4BNhqB1JAREA",
+  paypalClientId: "BAAO-nrxY2tiN5HGY9OWLpxqT5CBQkcGHhoTDAmGV2UAjhLpNdEuZwAHfws5ssVMRu0ijAnzlegACpPg5I",
 
   // Donations. TODO(owner): fill in the real links and addresses. Entries left empty are not shown, and the
   // whole "Support the project" block stays hidden while all of them are empty.

@@ -10,7 +10,7 @@
     "GITHUB_CLIENT_ID": "Ov23liVcDXbeFR74DeJr",
     "ADMIN_ID": "117136615", // curl https://api.github.com/users/Coronitaa -> "id"
     "ADMIN_URL": "https://coronitaa.github.io/bluestar/admin/",
-    "PAYPAL_API": "https://api-m.sandbox.paypal.com" // change to https://api-m.paypal.com to charge real money
+    "PAYPAL_API": "https://api-m.paypal.com" // change to https://api-m.paypal.com to charge real money
   },
   // /order, /claim, /activate, /status: 20 requests per minute per IP (limit/period are fixed in this file).
   "ratelimits": [{ "name": "RATE_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }],
