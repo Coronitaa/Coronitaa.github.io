@@ -1,0 +1,14 @@
+{
+  "name": "refix-blu",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  // No request logs: the service must not be able to trace buyers.
+  "observability": { "enabled": false },
+  "vars": {
+    "SITE": "https://coronitaa.github.io",
+    "PAYPAL_API": "https://api-m.sandbox.paypal.com" // change to https://api-m.paypal.com to charge real money
+  },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "refix-blu", "database_id": "PUT-THE-ID-FROM-wrangler-d1-create-HERE" }
+  ]
+}

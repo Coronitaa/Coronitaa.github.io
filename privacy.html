@@ -14,10 +14,10 @@
 <main>
 <article>
   <h1>Privacy policy</h1>
-  <p class="meta">Effective date: November 9, 2026</p>
+  <p class="meta">Effective date: November 29, 2026</p>
 
   <p>This policy explains what information ReFix (the "app") handles, why, where it is kept and how you control it.
-    In short: ReFix has no servers and does not collect, sell or share your personal information. Everything ReFix
+    In short: ReFix does not collect, sell or share your personal information. Everything ReFix
     stores stays on your PC, or in your own cloud storage when you choose to turn on profile sync.</p>
 
   <h2>1. Who we are</h2>
@@ -35,7 +35,7 @@
       read by that Windows user on that PC. Short-lived access tokens are kept in memory only and are never written to logs.</li>
     <li><b>Log file:</b> a technical log next to the game, used to diagnose problems. It never contains passwords or tokens.</li>
   </ul>
-  <p>None of this information is sent to ReFix or to any server operated by ReFix. ReFix does not have servers.</p>
+  <p>None of this information is sent to ReFix. ReFix's only server handles the optional BLU membership (section 7).</p>
 
   <h2>3. Information shared with other players</h2>
   <p>When you play, ReFix announces your profile name, picture and the game you are playing to the other ReFix players
@@ -77,13 +77,28 @@
     stored encrypted for your Windows user, all connections use HTTPS, and ReFix only asks for the narrowest permission
     that makes the feature work.</p>
 
-  <h2>7. Children</h2>
+  <h2 id="blu">7. ReFix BLU (optional paid membership)</h2>
+  <p>BLU is bought on this website and paid through PayPal. There is no ReFix account.</p>
+  <ul>
+    <li><b>Payment:</b> your name, email and payment details are handled by PayPal under its own privacy policy. ReFix's
+      server asks PayPal only whether the order was paid; it does not store who paid.</li>
+    <li><b>What the BLU server stores:</b> a one-way hash of your code, a one-way hash identifying the PC it is active on
+      (made from the PC's identifiers and your code, so it cannot be reversed or matched between codes), the expiry date
+      and the number of moves to another PC.</li>
+    <li><b>What it does not store:</b> names, emails, IP addresses, games, usage or logs. The server runs on Cloudflare,
+      which processes network addresses to deliver the connection.</li>
+    <li><b>When ReFix contacts it:</b> only when you press Activate. The licence is then checked on your PC, offline.</li>
+    <li><b>In your browser:</b> the buy page keeps your pending order and code in local storage on that browser, so you
+      can see the code again. Clearing site data removes it.</li>
+  </ul>
+
+  <h2>8. Children</h2>
   <p>ReFix is not directed to children under 13 and does not knowingly handle their personal information.</p>
 
-  <h2>8. Changes</h2>
+  <h2>9. Changes</h2>
   <p>If this policy changes, the new version will be published on this page with a new effective date.</p>
 
-  <h2>9. Contact</h2>
+  <h2>10. Contact</h2>
   <p>Questions or requests about your data: open an issue at
     <a href="https://github.com/Coronitaa/ReFix/issues">github.com/Coronitaa/ReFix/issues</a>.</p>
 </article>
