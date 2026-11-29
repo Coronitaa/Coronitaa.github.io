@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://shared.steamstatic.com https://cdn.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.cloudflare.steamstatic.com https://shared.akamai.steamstatic.com https://cdn.akamai.steamstatic.com https://steamcdn-a.akamaihd.net https://raw.githubusercontent.com https://coronitaa.github.io; connect-src 'self' https://api.github.com https://api.steamcmd.net https://raw.githubusercontent.com; base-uri 'none'; form-action 'none'">
+<!-- connect-src: GitHub (login check + catalog commits), Steam data, and the BLU Worker. Keep the Worker origin in step with WORKER_BASE in blu.js. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://shared.steamstatic.com https://cdn.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.cloudflare.steamstatic.com https://shared.akamai.steamstatic.com https://cdn.akamai.steamstatic.com https://steamcdn-a.akamaihd.net https://raw.githubusercontent.com https://coronitaa.github.io; connect-src 'self' https://api.github.com https://api.steamcmd.net https://raw.githubusercontent.com https://refix-blu.blufix.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
 <title>BlueStar · Panel de administración</title>
@@ -11,63 +12,80 @@
 <script type="module" src="app.js"></script>
 </head>
 <body>
-<header class="top">
-  <span class="brand">BLUESTAR <span class="brand-sub">admin</span></span>
-  <div id="session" class="session" hidden>
-    <span id="session-user"></span>
-    <button type="button" id="logout" class="btn btn-quiet">Salir</button>
-  </div>
-</header>
 
 <main id="login" class="login" hidden>
-  <h1>Catálogo de BlueStar</h1>
-  <p class="lead">Desde aquí decides qué juegos aparecen en Explorar y qué versiones recomienda el instalador.
-    Cada cambio se guarda como un commit en <code>Coronitaa/Coronitaa.github.io</code>: solo una cuenta con permiso de escritura en ese repo puede publicar.</p>
-  <form id="login-form" class="login-form" autocomplete="off">
-    <label for="token">Token de GitHub</label>
-    <input id="token" name="token" type="password" spellcheck="false" autocomplete="off" required
-           placeholder="github_pat_…">
-    <p class="hint">También puedes importar un archivo .json con el token (clave <code>Admin</code>): se lee en el navegador y no se muestra.</p>
-    <p class="hint">Crea un <a href="https://github.com/settings/personal-access-tokens/new" rel="noopener noreferrer" target="_blank">token fine-grained</a>
-      con acceso solo al repo <code>Coronitaa.github.io</code>, permiso <b>Contents: Read and write</b> y caducidad corta.
-      Se guarda solo en esta pestaña y se borra al cerrarla.</p>
+  <div class="login-card">
+    <p class="login-brand">BlueStar <span>admin</span></p>
+    <h1>Panel de BlueStar</h1>
+    <p class="lead">Catálogo de juegos y membresías BLU. El acceso se concede a una sola cuenta de GitHub: la del administrador.</p>
     <p id="login-error" class="error" role="alert" hidden></p>
     <div class="row">
-      <button type="submit" class="btn btn-primary">Entrar</button>
-      <button type="button" id="token-file-btn" class="btn">Importar desde .json</button>
-      <input type="file" id="token-file" accept=".json,application/json" hidden>
-      <button type="button" id="local-mode" class="btn btn-quiet" hidden>Probar en local sin GitHub</button>
+      <a id="login-github" class="btn btn-primary" href="#">Entrar con GitHub</a>
+      <button type="button" id="local-mode" class="btn btn-quiet" hidden>Probar el catálogo en local, sin GitHub</button>
     </div>
-  </form>
+    <p class="hint">GitHub pide permiso <code>public_repo</code> para publicar el catálogo en <code>Coronitaa/Coronitaa.github.io</code>.
+      El token vive solo en esta pestaña y se borra al salir o al cerrarla.</p>
+  </div>
 </main>
 
-<main id="app" class="app" hidden>
-  <aside class="games" aria-label="Juegos del catálogo">
-    <form id="add-form" class="add-form" autocomplete="off">
-      <label for="add-appid">Añadir juego por AppID de Steam</label>
-      <div class="row">
-        <input id="add-appid" inputmode="numeric" pattern="[0-9]+" placeholder="4465480" required>
-        <button type="submit" class="btn btn-primary">Añadir</button>
-      </div>
-    </form>
-    <div class="seg source" role="radiogroup" aria-label="Lista">
-      <button type="button" data-source="catalog" aria-pressed="true">Catálogo del panel</button>
-      <button type="button" data-source="explore" aria-pressed="false">Todo Explorar</button>
+<div id="shell" class="shell" hidden>
+  <nav class="nav" aria-label="Secciones del panel">
+    <p class="nav-brand">BlueStar <span>admin</span></p>
+    <ul class="nav-list">
+      <li><a href="#/catalogo" data-view="catalog">Catálogo</a></li>
+      <li><a href="#/membresias" data-view="blu">Membresías BLU</a></li>
+      <li><a href="#/ajustes" data-view="settings">Ajustes</a></li>
+    </ul>
+    <div class="nav-foot">
+      <span id="session-user" class="nav-user"></span>
+      <button type="button" id="logout" class="btn btn-nav">Salir</button>
     </div>
-    <div class="list-tools">
-      <input id="filter" type="search" placeholder="Buscar por nombre o AppID" aria-label="Buscar juegos">
-      <div class="seg" id="show-seg" role="radiogroup" aria-label="Mostrar">
-        <button type="button" data-show="all" aria-pressed="true">Todos</button>
-        <button type="button" data-show="visible" aria-pressed="false">Visibles</button>
-        <button type="button" data-show="hidden" aria-pressed="false">Ocultos</button>
-      </div>
-    </div>
-    <ul id="game-list" class="game-list"></ul>
-    <p id="list-empty" class="empty" hidden></p>
-  </aside>
+  </nav>
 
-  <section id="editor" class="editor" aria-live="polite"></section>
-</main>
+  <main class="stage">
+    <section id="view-catalog" class="view" aria-label="Catálogo" hidden>
+      <div id="app" class="app">
+        <aside class="games" aria-label="Juegos del catálogo">
+          <form id="add-form" class="add-form" autocomplete="off">
+            <label for="add-appid">Añadir juego por AppID de Steam</label>
+            <div class="row">
+              <input id="add-appid" inputmode="numeric" pattern="[0-9]+" placeholder="4465480" required>
+              <button type="submit" class="btn btn-primary">Añadir</button>
+            </div>
+          </form>
+          <div class="seg source" role="group" aria-label="Lista">
+            <button type="button" data-source="catalog" aria-pressed="true">Catálogo del panel</button>
+            <button type="button" data-source="explore" aria-pressed="false">Todo Explorar</button>
+          </div>
+          <div class="list-tools">
+            <input id="filter" type="search" placeholder="Buscar por nombre o AppID" aria-label="Buscar juegos">
+            <div class="seg" id="show-seg" role="group" aria-label="Mostrar">
+              <button type="button" data-show="all" aria-pressed="true">Todos</button>
+              <button type="button" data-show="visible" aria-pressed="false">Visibles</button>
+              <button type="button" data-show="hidden" aria-pressed="false">Ocultos</button>
+            </div>
+          </div>
+          <ul id="game-list" class="game-list"></ul>
+          <p id="list-empty" class="empty" hidden></p>
+        </aside>
+        <section id="editor" class="editor" aria-live="polite"></section>
+      </div>
+    </section>
+
+    <section id="view-blu" class="view" aria-label="Membresías BLU" hidden></section>
+
+    <section id="view-settings" class="view" aria-label="Ajustes" hidden>
+      <header class="view-head"><div><h1>Ajustes</h1><p class="hint">Sesión y conexiones de este panel.</p></div></header>
+      <dl class="facts facts-wide">
+        <dt>Cuenta de GitHub</dt><dd id="set-user"></dd>
+        <dt>Modo</dt><dd id="set-mode"></dd>
+        <dt>Worker de BLU</dt><dd id="set-worker" class="mono wrap"></dd>
+        <dt>Token</dt><dd>Guardado en <code>sessionStorage</code> de esta pestaña. Solo viaja a <code>api.github.com</code> y al Worker de BLU.</dd>
+      </dl>
+      <div class="row"><button type="button" id="logout-2" class="btn btn-danger">Cerrar sesión</button></div>
+    </section>
+  </main>
+</div>
 
 <div id="publish-bar" class="publish-bar" hidden>
   <span id="pending-text"></span>
@@ -77,9 +95,9 @@
   </div>
 </div>
 
-<dialog id="publish-dialog" class="dialog">
+<dialog id="publish-dialog" class="dialog" aria-labelledby="publish-title">
   <form method="dialog" id="publish-form">
-    <h2>Publicar cambios</h2>
+    <h2 id="publish-title">Publicar cambios</h2>
     <ul id="publish-summary" class="summary"></ul>
     <ul id="publish-errors" class="error-list" hidden></ul>
     <label for="commit-msg">Mensaje del commit</label>
@@ -92,6 +110,45 @@
     </div>
   </form>
 </dialog>
+
+<dialog id="issue-dialog" class="dialog" aria-labelledby="issue-title">
+  <h2 id="issue-title">Emitir clave manual</h2>
+  <form id="issue-form" autocomplete="off">
+    <p class="hint">Para pagos fuera de PayPal (USDT, MercadoPago) o regalos. La clave se muestra una sola vez.</p>
+    <div class="grid">
+      <div class="field"><label for="issue-days">Días de membresía</label>
+        <input id="issue-days" type="number" min="1" max="3650" step="1" value="365" required></div>
+      <div class="field wide"><label for="issue-note">Nota interna (opcional)</label>
+        <input id="issue-note" maxlength="120" placeholder="Ej.: pago USDT, regalo a un streamer"></div>
+    </div>
+    <p id="issue-status" class="error" role="alert" hidden></p>
+    <div class="row end">
+      <button type="button" id="issue-cancel" class="btn btn-quiet">Cancelar</button>
+      <button type="submit" id="issue-submit" class="btn btn-primary">Emitir clave</button>
+    </div>
+  </form>
+  <div id="issue-result" hidden>
+    <p class="notice">Guarda esta clave ahora. Al cerrar este diálogo no se puede volver a ver: el servidor solo conserva su hash.</p>
+    <p id="issue-code" class="code-out" aria-label="Clave emitida"></p>
+    <p id="issue-exp" class="hint"></p>
+    <div class="row end">
+      <button type="button" id="issue-copy" class="btn">Copiar clave</button>
+      <button type="button" id="issue-done" class="btn btn-primary">Ya la guardé</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="confirm-dialog" class="dialog dialog-sm" aria-labelledby="confirm-title">
+  <form method="dialog">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-body"></p>
+    <div class="row end">
+      <button type="submit" value="cancel" id="confirm-cancel" class="btn btn-quiet">Cancelar</button>
+      <button type="submit" value="ok" id="confirm-ok" class="btn"></button>
+    </div>
+  </form>
+</dialog>
+
 <p id="toast" class="toast" role="status" hidden></p>
 </body>
 </html>

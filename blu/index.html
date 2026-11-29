@@ -3,44 +3,193 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://refix-blu.coronitaa.workers.dev; base-uri 'none'; form-action 'none'">
+<!-- TODO(owner): once the Worker is deployed, narrow connect-src from https://*.workers.dev to its exact origin. The paypal.com entries are what PayPal's checkout script needs. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.paypal.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://*.workers.dev https://*.paypal.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>ReFix BLU: every style and sound pack for a year</title>
-<meta name="description" content="ReFix BLU unlocks every overlay style, custom colours and all sound packs: 5 USD, one year, one PC. No account.">
+<title>ReFix BLU: pay what you want, from 5 USD a year</title>
+<meta name="description" content="ReFix BLU is the optional cosmetic membership: overlay styles, colours, sound packs and applying community packs. Pay what you want, 5 USD minimum per year, valid on 2 PCs, no account.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f43ff'/%3E%3C/svg%3E">
+<link rel="preload" href="../assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="blu.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="../">REFIX</a>
-  <nav><a href="../">Home</a><a href="./" aria-current="page">BLU</a><a href="../privacy.html">Privacy</a><a href="../terms.html">Terms</a></nav>
-</header>
-<main>
-  <section class="hero">
-    <h1>ReFix BLU</h1>
-    <p>Make the overlay yours: every style, your own colours and all the extra sound packs. <b>5 USD, one year, one PC.</b>
-      One payment, no subscription, no account.</p>
-    <button class="cta" id="buy" type="button">Get BLU with PayPal</button>
-    <p id="status" role="status" aria-live="polite"></p>
-  </section>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="../">ReFix</a>
+    <nav class="nav" aria-label="Main">
+      <a href="../#refix">ReFix</a><a href="../#bluestar">BlueStar</a><a href="../docs/">Docs</a><a href="../community/">Community</a><a href="./" aria-current="page">BLU</a>
+    </nav>
+  </header>
+</div>
 
-  <section class="note" id="result" hidden>
-    <h2>Your code</h2>
-    <p><code id="code"></code> <button class="cta" id="copy" type="button">Copy</button></p>
-    <p>Save it somewhere safe. In the game open the overlay (Shift+Tab) &gt; Settings &gt; BLU membership, paste it and
-      press Activate. Your year starts when you first activate it.</p>
-  </section>
+<main id="main">
+  <div class="wrap">
+    <div class="page-head blu-head">
+      <div>
+        <h1>ReFix <span class="blue">BLU</span></h1>
+        <p class="lede">The optional membership that supports ReFix. Pay what you want, from 5 USD a year. It works on 2 PCs, and there is no account to make.</p>
+      </div>
+      <dl class="terms-short">
+        <div><dt>Price</dt><dd>You choose, 5.00 USD minimum per year</dd></div>
+        <div><dt>PCs</dt><dd>2 per code</dd></div>
+        <div><dt>Renewing</dt><dd>Adds to the time you have left</dd></div>
+        <div><dt>Identity</dt><dd>Your code. No email, no name</dd></div>
+      </dl>
+    </div>
 
-  <div class="grid">
-    <div class="card"><h3>BLU unlocks</h3><p>All animated and static styles, primary and secondary colours with presets, and every extra sound pack.</p></div>
-    <div class="card"><h3>Always free</h3><p>The Classic style, opacity, the Soft sounds, your own custom sound packs and every other ReFix feature.</p></div>
-    <div class="card"><h3>One PC, movable</h3><p>Changed or reinstalled your PC? Activate the same code there, up to twice a year, at least 30 days apart.</p></div>
-    <div class="card"><h3>Private</h3><p>No account, no tracking. We keep a hash of your code and an anonymous PC fingerprint, nothing about you.</p></div>
+    <section class="shop" id="shop" aria-labelledby="shop-title">
+      <h2 id="shop-title" class="sr-only">Get, renew or check a code</h2>
+      <div class="tabs" role="tablist" aria-label="BLU actions">
+        <button class="tab" role="tab" id="tab-new" type="button" aria-selected="true" aria-controls="panel-new">Get BLU</button>
+        <button class="tab" role="tab" id="tab-renew" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-renew">Renew a code</button>
+        <button class="tab" role="tab" id="tab-check" type="button" aria-selected="false" tabindex="-1" aria-controls="panel-check">Check a code</button>
+      </div>
+      <p class="notice" id="config-notice" role="status" hidden></p>
+      <noscript><p class="notice">This page needs JavaScript to talk to PayPal and the BLU server.</p></noscript>
+
+      <div class="panel" role="tabpanel" id="panel-new" aria-labelledby="tab-new">
+        <form id="form-new" novalidate>
+          <div class="field">
+            <label for="amount-new">Amount in USD</label>
+            <input id="amount-new" name="amount" type="number" inputmode="decimal" min="5" max="500" step="0.01" value="5.00" required aria-describedby="hint-new">
+            <p class="hint" id="hint-new">From 5.00 to 500.00. Anything above 5.00 is a donation: it does not add time.</p>
+          </div>
+          <button class="btn btn--blue" type="submit">Continue to PayPal</button>
+        </form>
+        <div class="pp" id="pp-new"></div>
+        <p class="status" id="status-new" role="status" aria-live="polite"></p>
+
+        <div class="result" id="result-new" tabindex="-1" hidden>
+          <h3>Your code</h3>
+          <p class="code" id="code"></p>
+          <div class="result-actions">
+            <button class="btn" type="button" id="copy">Copy</button>
+            <button class="btn btn--ghost" type="button" id="download">Download .txt</button>
+          </div>
+          <p class="note note--warn"><b>Save it now.</b> This page shows the code once. ReFix keeps no account or email, so a lost code cannot be recovered, and anyone who has it can use your membership.</p>
+          <p id="new-expiry"></p>
+          <p>In the game, open the overlay (Shift+Tab), then Settings, then BLU membership. Paste the code and press Activate.</p>
+          <label class="check"><input type="checkbox" id="saved"> I saved my code</label>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-renew" aria-labelledby="tab-renew" hidden>
+        <form id="form-renew" novalidate>
+          <div class="field">
+            <label for="code-renew">Your code</label>
+            <input id="code-renew" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BLU-XXXX-XXXX-XXXX-XXXX" required>
+          </div>
+          <div class="field">
+            <label for="amount-renew">Amount in USD</label>
+            <input id="amount-renew" name="amount" type="number" inputmode="decimal" min="5" max="500" step="0.01" value="5.00" required aria-describedby="hint-renew">
+            <p class="hint" id="hint-renew">Each renewal adds one year after the end of the time you have left. More than 5.00 is a donation.</p>
+          </div>
+          <button class="btn btn--blue" type="submit">Continue to PayPal</button>
+        </form>
+        <div class="pp" id="pp-renew"></div>
+        <p class="status" id="status-renew" role="status" aria-live="polite"></p>
+        <div class="result" id="result-renew" hidden>
+          <h3>Renewed</h3>
+          <p id="renew-out"></p>
+        </div>
+      </div>
+
+      <div class="panel" role="tabpanel" id="panel-check" aria-labelledby="tab-check" hidden>
+        <form id="form-check" novalidate>
+          <div class="field">
+            <label for="code-check">Your code</label>
+            <input id="code-check" name="code" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="BLU-XXXX-XXXX-XXXX-XXXX" required>
+          </div>
+          <button class="btn" type="submit">Check this code</button>
+        </form>
+        <p class="status" id="status-check" role="status" aria-live="polite"></p>
+        <div class="result" id="result-check" hidden>
+          <dl class="readout">
+            <div class="readout-main"><dt>Days left</dt><dd id="st-days"></dd></div>
+            <div><dt>Status</dt><dd id="st-status"></dd></div>
+            <div><dt>Date</dt><dd id="st-ends"></dd></div>
+            <div><dt>PCs in use</dt><dd id="st-slots"></dd></div>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="unlocks" aria-labelledby="unlocks-title">
+      <div>
+        <h2 id="unlocks-title">What BLU unlocks</h2>
+        <ul class="plain-list">
+          <li><b>Overlay styles.</b> All the animated and static styles.</li>
+          <li><b>Colours.</b> Primary and secondary colours, with presets.</li>
+          <li><b>Sound packs.</b> Every extra pack for the overlay sounds.</li>
+          <li><b>Community packs.</b> Applying the packs other people make. See the <a href="../community/">community page</a>.</li>
+        </ul>
+      </div>
+      <div>
+        <h2>What stays free</h2>
+        <p class="free-copy">The Classic style, opacity, the Soft sounds, your own custom sound packs and every other ReFix feature. BLU is cosmetic and changes nothing about how games run.</p>
+        <div class="soon" aria-label="BLU+, coming soon">
+          <strong>BLU+</strong>
+          <span class="tag">Coming soon</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="asked" aria-labelledby="asked-title">
+      <h2 id="asked-title">Questions about BLU</h2>
+      <details>
+        <summary>I lost my code.</summary>
+        <div><p>It cannot be recovered. The server keeps only a one-way hash of the code, and nothing like an email or a name that could point back to you. Save the code when it is shown, or download the text file.</p></div>
+      </details>
+      <details>
+        <summary>What if I renew before the year ends?</summary>
+        <div><p>The time is added. Paying with a code that still has time left starts the new year when the current one ends, so nothing is lost.</p></div>
+      </details>
+      <details>
+        <summary>What happens on a third PC?</summary>
+        <div><p>A code works on 2 PCs. Activating it on a third replaces the one that was activated first. The replaced PC keeps working for up to 7 days, then stops.</p></div>
+      </details>
+      <details>
+        <summary>Do I need to be online?</summary>
+        <div><p>The game checks in when it starts and you are online. Offline, the membership keeps working for up to 7 days after the last check.</p></div>
+      </details>
+    </section>
   </div>
+
+  <section class="section section--tint" data-donations hidden aria-labelledby="support-title">
+    <div class="wrap">
+      <div class="section-head">
+        <h2 id="support-title">Support the project.</h2>
+        <p class="lede">ReFix is built in free time. Donations are optional and unlock nothing.</p>
+      </div>
+      <ul class="support-list" data-donations-list></ul>
+    </div>
+  </section>
 </main>
-<footer>
-  <a href="../">Home</a><a href="../privacy.html#blu">Privacy policy</a><a href="../terms.html#blu">Terms and refunds</a><a href="https://github.com/Coronitaa/ReFix/issues">Contact</a>
-  <p>ReFix is an independent project. It is not affiliated with Valve, Steam, PayPal or any game publisher.</p>
+
+<footer class="site-footer on-dark">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="../">ReFix</a>
+        <p>ReFix, BLU and BlueStar are independent projects. They are not affiliated with Valve, Steam, Epic Games, PayPal or any game publisher.</p>
+      </div>
+      <ul class="footer-links">
+        <li><a href="../docs/">Docs</a></li>
+        <li><a href="../community/">Community</a></li>
+        <li><a href="./">BLU</a></li>
+        <li><a href="../privacy.html#blu">Privacy</a></li>
+        <li><a href="../terms.html#blu">Terms and refunds</a></li>
+        <li><a href="https://github.com/Coronitaa/ReFix">ReFix on GitHub</a></li>
+        <li><a href="https://github.com/Coronitaa/ReFix/issues">Contact</a></li>
+        <li><a class="admin" href="../bluestar/admin/">Admin</a></li>
+      </ul>
+    </div>
+  </div>
 </footer>
-<script src="blu.js"></script>
+<script src="../assets/config.js"></script>
+<script src="blu.js" defer></script>
+<script src="../assets/site.js" defer></script>
 </body>
 </html>

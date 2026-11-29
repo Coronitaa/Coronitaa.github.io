@@ -4,27 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy policy · ReFix</title>
+<meta name="description" content="What ReFix, the optional profile sync and the BLU membership handle, where it is kept and how you control it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f43ff'/%3E%3C/svg%3E">
+<link rel="preload" href="assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="./">REFIX</a>
-  <nav><a href="./">Home</a><a href="privacy.html" aria-current="page">Privacy</a><a href="terms.html">Terms</a><a href="https://github.com/Coronitaa/ReFix">GitHub</a></nav>
-</header>
-<main>
-<article>
-  <h1>Privacy policy</h1>
-  <p class="meta">Effective date: November 29, 2026</p>
+<a class="skip" href="#main">Skip to content</a>
+<div class="wrap">
+  <header class="site-header">
+    <a class="brand" href="./">ReFix</a>
+    <nav class="nav" aria-label="Main">
+      <a href="./#refix">ReFix</a><a href="./#bluestar">BlueStar</a><a href="docs/">Docs</a><a href="community/">Community</a><a href="blu/">BLU</a>
+    </nav>
+  </header>
+</div>
 
-  <p>This policy explains what information ReFix (the "app") handles, why, where it is kept and how you control it.
+<main id="main">
+  <div class="wrap">
+    <div class="page-head">
+      <h1>Privacy policy</h1>
+      <p class="lede">Effective date: November 29, 2026.</p>
+    </div>
+    <div class="prose legal">
+<p>This policy explains what information ReFix (the "app") handles, why, where it is kept and how you control it.
     In short: ReFix does not collect, sell or share your personal information. Everything ReFix
     stores stays on your PC, or in your own cloud storage when you choose to turn on profile sync.</p>
-
+<section>
   <h2>1. Who we are</h2>
   <p>ReFix is a free, open-source tool for PC games, developed by an independent developer and published at
     <a href="https://github.com/Coronitaa/ReFix">github.com/Coronitaa/ReFix</a>. You can reach us through
     <a href="https://github.com/Coronitaa/ReFix/issues">GitHub issues</a>.</p>
-
+</section>
+<section>
   <h2>2. Information kept on your PC</h2>
   <ul>
     <li><b>Profiles:</b> the name and picture you give each profile, and its saves, achievements, statistics and items.</li>
@@ -36,13 +48,15 @@
     <li><b>Log file:</b> a technical log next to the game, used to diagnose problems. It never contains passwords or tokens.</li>
   </ul>
   <p>None of this information is sent to ReFix. ReFix's only server handles the optional BLU membership (section 7).</p>
-
+</section>
+<section>
   <h2>3. Information shared with other players</h2>
   <p>When you play, ReFix announces your profile name, picture and the game you are playing to the other ReFix players
     on your local network, so they can see and invite you. If you turn on Steam online services, the same information
     is shared with your Steam friends who use ReFix, through Steam's own peer-to-peer network. You can turn Steam online
     services off at any time from the overlay.</p>
-
+</section>
+<section>
   <h2>4. Google user data</h2>
   <p>Profile sync with Google Drive is optional and off until you sign in from the overlay (Settings &gt; Syncing).
     When you connect your Google account, ReFix requests only:</p>
@@ -60,7 +74,8 @@
   <p><b>Limited Use:</b> ReFix's use and transfer to any other app of information received from Google APIs will adhere to
     the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
     including the Limited Use requirements. No person reads your data.</p>
-
+</section>
+<section>
   <h2>5. Keeping and deleting your data</h2>
   <ul>
     <li><b>Disconnect:</b> in the overlay, Settings &gt; Syncing &gt; Disconnect deletes the sign-in and account details from
@@ -71,40 +86,74 @@
     <li><b>Delete everything on your PC:</b> uninstall ReFix and delete the folder <code>%APPDATA%\ReFix</code>.</li>
   </ul>
   <p>Synced files stay in your Google Drive until you delete them as described above.</p>
-
+</section>
+<section>
   <h2>6. Security</h2>
   <p>Sign-in uses Google's OAuth 2.0 with PKCE in your own browser; ReFix never sees your Google password. The sign-in is
     stored encrypted for your Windows user, all connections use HTTPS, and ReFix only asks for the narrowest permission
     that makes the feature work.</p>
-
-  <h2 id="blu">7. ReFix BLU (optional paid membership)</h2>
-  <p>BLU is bought on this website and paid through PayPal. There is no ReFix account.</p>
+</section>
+<section id="blu">
+  <h2>7. ReFix BLU (optional paid membership)</h2>
+  <p>BLU is bought on this website and paid through PayPal. There is no ReFix account: the membership code is the only identity.</p>
   <ul>
     <li><b>Payment:</b> your name, email and payment details are handled by PayPal under its own privacy policy. ReFix's
-      server asks PayPal only whether the order was paid; it does not store who paid.</li>
-    <li><b>What the BLU server stores:</b> a one-way hash of your code, a one-way hash identifying the PC it is active on
-      (made from the PC's identifiers and your code, so it cannot be reversed or matched between codes), the expiry date
-      and the number of moves to another PC.</li>
+      server asks PayPal only whether the order was paid; it does not store who paid. It keeps the PayPal order id and
+      the amount, so a payment is never counted twice.</li>
+    <li><b>What the BLU server stores:</b> a one-way hash of your code (the code itself is not stored), the expiry date,
+      and for each of the up to 2 PCs where the code is active, a one-way hash identifying that PC (made from the PC's
+      identifiers and your code, so it cannot be reversed or matched between codes) with the dates it was first and last seen.</li>
     <li><b>What it does not store:</b> names, emails, IP addresses, games, usage or logs. The server runs on Cloudflare,
       which processes network addresses to deliver the connection.</li>
-    <li><b>When ReFix contacts it:</b> only when you press Activate. The licence is then checked on your PC, offline.</li>
-    <li><b>In your browser:</b> the buy page keeps your pending order and code in local storage on that browser, so you
-      can see the code again. Clearing site data removes it.</li>
+    <li><b>When ReFix contacts it:</b> when you press Activate, and later when the game starts and you are online, to
+      renew the short-lived proof that the membership is valid. Offline, that proof keeps working for up to 7 days.</li>
+    <li><b>The code page:</b> checking a code on the BLU page sends the code to the BLU server to read its end date and
+      how many PCs use it. Nothing else is sent.</li>
+    <li><b>In your browser:</b> while you buy, the page keeps the PayPal order id in local storage so you can get the
+      code again if you close the tab. It is removed when you confirm that you saved the code, and after 3 days at most.
+      The code itself is never stored by the page.</li>
+    <li><b>PayPal on this page:</b> the BLU page loads PayPal's checkout script from paypal.com only when you press
+      Continue to PayPal. PayPal may set its own cookies, under its own policy. The rest of this site loads no third-party
+      scripts and its fonts are served from this site.</li>
   </ul>
-
+</section>
+<section>
   <h2>8. Children</h2>
   <p>ReFix is not directed to children under 13 and does not knowingly handle their personal information.</p>
-
+</section>
+<section>
   <h2>9. Changes</h2>
   <p>If this policy changes, the new version will be published on this page with a new effective date.</p>
-
+</section>
+<section>
   <h2>10. Contact</h2>
   <p>Questions or requests about your data: open an issue at
     <a href="https://github.com/Coronitaa/ReFix/issues">github.com/Coronitaa/ReFix/issues</a>.</p>
-</article>
+</section>
+    </div>
+  </div>
 </main>
-<footer>
-  <a href="./">Home</a><a href="terms.html">Terms of use</a><a href="https://github.com/Coronitaa/ReFix/issues">Contact</a>
+
+<footer class="site-footer on-dark">
+  <div class="wrap">
+    <div class="footer-grid">
+      <div>
+        <a class="brand" href="./">ReFix</a>
+        <p>ReFix, BLU and BlueStar are independent projects. They are not affiliated with Valve, Steam, Epic Games, PayPal or any game publisher.</p>
+      </div>
+      <ul class="footer-links">
+        <li><a href="docs/">Docs</a></li>
+        <li><a href="community/">Community</a></li>
+        <li><a href="blu/">BLU</a></li>
+        <li><a href="privacy.html">Privacy</a></li>
+        <li><a href="terms.html">Terms</a></li>
+        <li><a href="https://github.com/Coronitaa/ReFix">ReFix on GitHub</a></li>
+        <li><a href="https://github.com/Coronitaa/BlueStar">BlueStar on GitHub</a></li>
+        <li><a href="https://github.com/Coronitaa/ReFix/issues">Contact</a></li>
+        <li><a class="admin" href="bluestar/admin/">Admin</a></li>
+      </ul>
+    </div>
+  </div>
 </footer>
 </body>
 </html>

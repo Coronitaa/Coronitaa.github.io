@@ -1,73 +1,89 @@
-// ReFix BLU: sells one-year codes through PayPal and signs the licence that binds a code to one PC.
-// Privacy: no accounts, no cookies, no logs. The database keeps only a hash of each code, the device hash the code
-// is bound to, and dates. Nothing here reads the caller's address or any personal data PayPal holds.
+// ReFix BLU server: sells/renews memberships (PayPal), signs BLU2 device tokens, GitHub-gated admin.
+// Privacy: no accounts, no cookies except the short OAuth state, no logs. The database keeps only HMAC(code),
+// device tags and dates.
 
-const YEAR = 365 * 24 * 60 * 60;
-const MOVE_WAIT = 30 * 24 * 60 * 60;   // between two moves to another PC
-export const MAX_MOVES = 2;            // moves to another PC during the year
-export const PRICE = { currency_code: "USD", value: "5.00" };
-const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+export const DAY = 86400;
+export const YEAR = 365 * DAY;
+export const TOKEN_TTL = 7 * DAY;
+export const MAX_SLOTS = 2;
+export const MIN_CENTS = 500, MAX_CENTS = 50000;
+const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";   // Crockford base32
 const MAX_BODY = 2048;
+const ORDER_TAG = "refix-blu";   // custom_id of every order we create; /claim refuses anything else
+const DEVICE_RE = /^[0-9a-f]{16,64}$/;
 
 const text = new TextEncoder();
 const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 export const sha256 = async (s) => hex(new Uint8Array(await crypto.subtle.digest("SHA-256", text.encode(s))));
 
-export function normalizeCode(typed) {
-  const s = String(typed).toUpperCase().replace(/[\s-]/g, "");
-  if (s.length !== 23 || !s.startsWith("BLU")) return "";
-  const body = s.slice(3).replace(/O/g, "0").replace(/[IL]/g, "1");
-  if ([...body].some((c) => !ALPHABET.includes(c))) return "";
-  return "BLU-" + body.match(/.{5}/g).join("-");
-}
-
-// The code of an order is derived, never stored: the buyer can ask for it again, nobody can guess it.
-export async function codeFor(orderId, secret) {
-  const key = await crypto.subtle.importKey("raw", text.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, text.encode("order|" + orderId)));
-  const body = [...mac.slice(0, 20)].map((b) => ALPHABET[b & 31]).join("");   // 100 bits
-  return normalizeCode("BLU" + body);
-}
-
-export async function signLicence(jwk, device, issued, expires) {
-  const key = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
-  const head = "BLU1." + b64url(text.encode(`1|${device}|${issued}|${expires}`));
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text.encode(head)));
-  return head + "." + b64url(sig);
-}
-
 class Refusal extends Error {
   constructor(error, status = 400) { super(error); this.error = error; this.status = status; }
 }
 
-// Binds the code to a device (first use), re-issues it to the same one, or moves it, within the fair-use limits.
-export async function activate(env, { code, device }, now) {
-  const clean = normalizeCode(code ?? "");
-  if (!clean || !/^[0-9a-f]{64}$/.test(device ?? "")) throw new Refusal("bad_request");
-  const id = await sha256(clean);
-  const read = () => env.DB.prepare("SELECT * FROM licences WHERE code_hash = ?").bind(id).first();
-  let row = await read();
-  if (!row) throw new Refusal("unknown_code", 404);
-  if (row.revoked) throw new Refusal("revoked", 403);
-  if (row.expires && now >= row.expires) throw new Refusal("expired", 403);
-  if (!row.device) {   // the year starts now, not at purchase
-    await env.DB.prepare("UPDATE licences SET device = ?, expires = ? WHERE code_hash = ? AND device IS NULL")
-      .bind(device, now + YEAR, id).run();
-  } else if (row.device !== device) {
-    if (row.moves >= MAX_MOVES) throw new Refusal("transfer_limit", 403);
-    if (row.moved && now - row.moved < MOVE_WAIT) throw new Refusal("transfer_wait", 403);
-    // Conditional on the old values: two PCs racing cannot both move the licence.
-    await env.DB.prepare("UPDATE licences SET device = ?, moves = moves + 1, moved = ? WHERE code_hash = ? AND device = ? AND moves = ?")
-      .bind(device, now, id, row.device, row.moves).run();
-  }
-  row = await read();
-  if (row.device !== device) throw new Refusal("transfer_wait", 409);   // lost the race
-  return { token: await signLicence(JSON.parse(env.BLU_PRIVATE_JWK), device, now, row.expires), expires: row.expires };
+// ---- pure helpers (tested) ----
+
+// 80 random bits -> BLU-XXXX-XXXX-XXXX-XXXX
+export function makeCode() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));   // low 5 bits of each byte are uniform
+  const body = [...bytes].map((b) => ALPHABET[b & 31]).join("");
+  return "BLU-" + body.match(/.{4}/g).join("-");
 }
 
+export function normalizeCode(typed) {
+  const s = String(typed ?? "").toUpperCase().replace(/[\s-]/g, "");
+  if (s.length !== 19 || !s.startsWith("BLU")) return "";
+  const body = s.slice(3).replace(/O/g, "0").replace(/[IL]/g, "1");
+  if ([...body].some((c) => !ALPHABET.includes(c))) return "";
+  return "BLU-" + body.match(/.{4}/g).join("-");
+}
+
+export const tokenExp = (issued, memberExp) => Math.min(memberExp, issued + TOKEN_TTL);
+export const tokenPayload = (device, issued, memberExp) => `2|${device}|${issued}|${tokenExp(issued, memberExp)}|${memberExp}`;
+
+// Additive renewal: the year is added to whatever is left.
+export const renewedExpiry = (now, expires) => Math.max(now, expires) + YEAR;
+
+// devices = [{device, first_seen}]. evict = the oldest first_seen when the slots are full and the device is new.
+// refresh (automatic, not typed by the user) never adds or evicts: an unknown device is lost.
+export function slotDecision(devices, device, refresh = false, max = MAX_SLOTS) {
+  if (devices.some((d) => d.device === device)) return { known: true, evict: null, lost: false };
+  if (refresh) return { known: false, evict: null, lost: true };
+  if (devices.length < max) return { known: false, evict: null, lost: false };
+  return { known: false, lost: false, evict: [...devices].sort((a, b) => a.first_seen - b.first_seen)[0].device };
+}
+
+// "7.00" -> 700; null if malformed or outside 5.00..500.00
+export function parseAmount(s) {
+  if (typeof s !== "string" || !/^\d{1,3}(\.\d{1,2})?$/.test(s)) return null;
+  const cents = Math.round(parseFloat(s) * 100);
+  return cents >= MIN_CENTS && cents <= MAX_CENTS ? cents : null;
+}
+const fmtCents = (c) => (c / 100).toFixed(2);
+
+// ---- crypto ----
+
+async function hashCode(env, code) {
+  const key = await crypto.subtle.importKey("raw", text.encode(env.CODE_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(new Uint8Array(await crypto.subtle.sign("HMAC", key, text.encode(code))));
+}
+export { hashCode };
+
+async function sign(env, payload) {
+  const k = env.SIGNING_KEY.trim();
+  const alg = { name: "ECDSA", namedCurve: "P-256" };
+  const key = k.startsWith("{")
+    ? await crypto.subtle.importKey("jwk", JSON.parse(k), alg, false, ["sign"])
+    : await crypto.subtle.importKey("pkcs8", Uint8Array.from(atob(k), (c) => c.charCodeAt(0)), alg, false, ["sign"]);
+  const head = "BLU2." + b64url(text.encode(payload));
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, text.encode(head)));
+  return head + "." + b64url(sig);
+}
+
+// ---- PayPal ----
+
 async function paypal(env, path, init = {}) {
-  const base = env.PAYPAL_API;   // https://api-m.paypal.com (sandbox while testing)
+  const base = env.PAYPAL_API;
   const auth = await fetch(base + "/v1/oauth2/token", {
     method: "POST",
     headers: { Authorization: "Basic " + btoa(env.PAYPAL_CLIENT_ID + ":" + env.PAYPAL_SECRET), "Content-Type": "application/x-www-form-urlencoded" },
@@ -83,63 +99,299 @@ async function paypal(env, path, init = {}) {
   return res.json();
 }
 
-// `claim` is the SHA-256 of a secret only the buyer's browser knows: it alone can collect the code later.
-export async function createOrder(env, { claim }) {
-  if (!/^[0-9a-f]{64}$/.test(claim ?? "")) throw new Refusal("bad_request");
+async function createOrder(env, body) {
+  const cents = parseAmount(body.amount);
+  if (cents === null) throw new Refusal("bad_amount");
   const order = await paypal(env, "/v2/checkout/orders", {
     method: "POST",
     body: JSON.stringify({
       intent: "CAPTURE",
-      purchase_units: [{ amount: PRICE, custom_id: claim, description: "ReFix BLU: one year, one PC" }],
-      payment_source: { paypal: { experience_context: {
-        brand_name: "ReFix", shipping_preference: "NO_SHIPPING", user_action: "PAY_NOW",
-        return_url: env.SITE + "/blu/?paid=1", cancel_url: env.SITE + "/blu/?cancelled=1",
-      } } },
+      purchase_units: [{ custom_id: ORDER_TAG, amount: { currency_code: "USD", value: fmtCents(cents) }, description: "ReFix BLU membership" }],
     }),
   });
-  const approve = order.links?.find((l) => l.rel === "payer-action" || l.rel === "approve")?.href;
-  if (!order.id || !approve) throw new Refusal("payment_unavailable", 502);
-  return { orderId: order.id, approve };
+  if (!order.id) throw new Refusal("payment_unavailable", 502);
+  return { id: order.id };
 }
 
-export async function claimOrder(env, { orderId, secret }) {
-  if (!/^[A-Z0-9]{5,40}$/i.test(orderId ?? "") || typeof secret !== "string" || secret.length > 128) throw new Refusal("bad_request");
+const getLicence = (env, hash) => env.DB.prepare("SELECT * FROM licences WHERE code_hash = ?").bind(hash).first();
+const getOrder = (env, id) => env.DB.prepare("SELECT code_hash FROM orders WHERE order_id = ?").bind(id).first();
+
+async function claim(env, body, now) {
+  const orderId = body.orderId;
+  if (!/^[A-Z0-9]{5,40}$/i.test(orderId ?? "")) throw new Refusal("bad_request");
+  // Replay: already collected. The code is not stored, so only the end date and the order number come back.
+  const replay = async (row) => ({ member_exp: (await getLicence(env, row.code_hash)).expires, already_claimed: true, order_id: orderId });
+  const done = await getOrder(env, orderId);
+  if (done) return replay(done);
+
+  let renewHash = null;
+  if (body.renewCode != null) {   // checked before capturing any money
+    const code = normalizeCode(body.renewCode);
+    if (!code) throw new Refusal("bad_code");
+    renewHash = await hashCode(env, code);
+    const row = await getLicence(env, renewHash);
+    if (!row) throw new Refusal("unknown", 404);
+    if (row.revoked) throw new Refusal("revoked", 403);
+  }
+
   const path = "/v2/checkout/orders/" + orderId;
   let order = await paypal(env, path);
-  const unit = order.purchase_units?.[0];
-  if (!unit || unit.custom_id !== (await sha256(secret))) throw new Refusal("not_yours", 403);
   if (order.status === "APPROVED") {
     await paypal(env, path + "/capture", { method: "POST", body: "{}", headers: { "PayPal-Request-Id": "capture-" + orderId } });
     order = await paypal(env, path);
   }
-  // The money must be there, in full, and not refunded or held.
   const capture = order.purchase_units?.[0]?.payments?.captures?.[0];
-  if (order.status !== "COMPLETED" || capture?.status !== "COMPLETED" ||
-      capture.amount?.currency_code !== PRICE.currency_code || capture.amount?.value !== PRICE.value)
+  if (order.purchase_units?.[0]?.custom_id !== ORDER_TAG) throw new Refusal("payment_not_completed", 402);
+  const cents = capture ? parseAmount(capture.amount?.value) : null;
+  if (order.status !== "COMPLETED" || capture?.status !== "COMPLETED" || capture.amount?.currency_code !== "USD" || cents === null)
     throw new Refusal("payment_not_completed", 402);
-  const code = await codeFor(orderId, env.BLU_CODE_KEY);
-  await env.DB.prepare("INSERT OR IGNORE INTO licences (code_hash) VALUES (?)").bind(await sha256(code)).run();
-  return { code };
+
+  const code = renewHash ? null : makeCode();
+  const hash = renewHash ?? await hashCode(env, code);
+  const orderStmt = env.DB.prepare("INSERT INTO orders (order_id, code_hash, amount_cents, created, capture_id) VALUES (?, ?, ?, ?, ?)").bind(orderId, hash, cents, now, capture.id ?? null);
+  const licenceStmt = renewHash
+    ? env.DB.prepare("UPDATE licences SET expires = MAX(?, expires) + ? WHERE code_hash = ?").bind(now, YEAR, hash)
+    : env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source) VALUES (?, ?, ?, 'paypal')").bind(hash, now + YEAR, now);
+  try {
+    await env.DB.batch([orderStmt, licenceStmt]);   // orders first: a concurrent claim of the same order aborts both
+  } catch {
+    const again = await getOrder(env, orderId);
+    if (!again) throw new Refusal("server", 500);
+    return replay(again);
+  }
+  const member_exp = (await getLicence(env, hash)).expires;
+  return code ? { code, member_exp } : { member_exp };
 }
 
-const ROUTES = { "/order": createOrder, "/claim": claimOrder, "/activate": activate };
+// ---- device activation ----
+
+async function lookup(env, rawCode, allowRevoked = false) {
+  const code = normalizeCode(rawCode);
+  if (!code) throw new Refusal("bad_code");
+  const hash = await hashCode(env, code);
+  const row = await getLicence(env, hash);
+  if (!row) throw new Refusal("unknown", 404);
+  if (row.revoked && !allowRevoked) throw new Refusal("revoked", 403);
+  return { hash, row };
+}
+
+const listDevices = async (env, hash) =>
+  (await env.DB.prepare("SELECT device, first_seen, last_seen FROM devices WHERE code_hash = ?").bind(hash).all()).results;
+
+async function activate(env, body, now) {
+  if (!DEVICE_RE.test(body.device ?? "")) throw new Refusal("bad_request");
+  const { hash, row } = await lookup(env, body.code);
+  if (now >= row.expires) throw new Refusal("expired", 403);
+  const devices = await listDevices(env, hash);
+  const { known, lost } = slotDecision(devices, body.device, body.refresh === true);
+  if (lost) throw new Refusal("slot_lost", 409);
+  if (known) await env.DB.prepare("UPDATE devices SET last_seen = ? WHERE code_hash = ? AND device = ?").bind(now, hash, body.device).run();
+  else {
+    // Atomic: free the oldest slot only if both are taken, then insert only if a slot is free (two PCs racing cannot exceed 2).
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM devices WHERE code_hash = ?1 AND device = (SELECT device FROM devices WHERE code_hash = ?1 ORDER BY first_seen LIMIT 1) AND (SELECT COUNT(*) FROM devices WHERE code_hash = ?1) >= ?2")
+        .bind(hash, MAX_SLOTS),
+      env.DB.prepare("INSERT OR IGNORE INTO devices (code_hash, device, first_seen, last_seen) SELECT ?1, ?2, ?3, ?3 WHERE (SELECT COUNT(*) FROM devices WHERE code_hash = ?1) < ?4")
+        .bind(hash, body.device, now, MAX_SLOTS),
+    ]);
+  }
+  const slots_used = (await listDevices(env, hash)).length;
+  return { token: await sign(env, tokenPayload(body.device, now, row.expires)), member_exp: row.expires, slots_used };
+}
+
+async function status(env, body) {
+  const { hash, row } = await lookup(env, body.code, true);
+  return { member_exp: row.expires, slots_used: (await listDevices(env, hash)).length, revoked: !!row.revoked };
+}
+
+// ---- GitHub OAuth + admin ----
+
+const adminCache = new Map();   // sha256(token) -> expiry ms. Only successes; losing it costs one GitHub call.
+const ADMIN_TTL_MS = 5 * 60 * 1000;
+const ghHeaders = (token) => ({ Authorization: "Bearer " + token, "User-Agent": "refix-blu", Accept: "application/vnd.github+json" });
+const isAdmin = (u, env) => String(u?.login).toLowerCase() === env.ADMIN_LOGIN.toLowerCase() && String(u?.id) === String(env.ADMIN_ID);
+
+async function requireAdmin(request, env) {
+  const m = /^Bearer (\S+)$/.exec(request.headers.get("Authorization") ?? "");
+  if (!m) throw new Refusal("unauthorized", 401);
+  const key = await sha256(m[1]);
+  if ((adminCache.get(key) ?? 0) > Date.now()) return;
+  adminCache.delete(key);
+  const res = await fetch("https://api.github.com/user", { headers: ghHeaders(m[1]) });
+  if (!res.ok) throw new Refusal("unauthorized", 401);
+  if (!isAdmin(await res.json(), env)) throw new Refusal("forbidden", 403);
+  adminCache.set(key, Date.now() + ADMIN_TTL_MS);
+}
+
+const STATE_COOKIE = "blu_state";
+const COOKIE_ATTRS = "HttpOnly; Secure; SameSite=Lax; Path=/auth/github";
+const redirect = (url, cookie) =>
+  new Response(null, { status: 302, headers: { Location: url, "Cache-Control": "no-store", ...(cookie && { "Set-Cookie": cookie }) } });
+
+function githubLogin(env) {
+  const state = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const url = new URL("https://github.com/login/oauth/authorize");
+  url.search = new URLSearchParams({ client_id: env.GITHUB_CLIENT_ID, scope: "public_repo", state }).toString();
+  return redirect(url.toString(), `${STATE_COOKIE}=${state}; Max-Age=600; ${COOKIE_ATTRS}`);
+}
+
+async function githubCallback(request, env) {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state") ?? "";
+  const cookie = /(?:^|; )blu_state=([0-9a-f]+)/.exec(request.headers.get("Cookie") ?? "")?.[1];
+  const clear = `${STATE_COOKIE}=; Max-Age=0; ${COOKIE_ATTRS}`;
+  const fail = (why) => redirect(env.ADMIN_URL + "#error=" + why, clear);
+  if (!cookie || cookie !== state || !url.searchParams.get("code")) return fail("state");
+  const tok = await fetch("https://github.com/login/oauth/access_token", {
+    method: "POST",
+    headers: { Accept: "application/json", "Content-Type": "application/json", "User-Agent": "refix-blu" },
+    body: JSON.stringify({ client_id: env.GITHUB_CLIENT_ID, client_secret: env.GITHUB_CLIENT_SECRET, code: url.searchParams.get("code") }),
+  });
+  const access = tok.ok ? (await tok.json()).access_token : null;
+  if (!access) return fail("github");
+  const user = await fetch("https://api.github.com/user", { headers: ghHeaders(access) });
+  if (!user.ok || !isAdmin(await user.json(), env)) return fail("forbidden");   // token discarded
+  return redirect(env.ADMIN_URL + "#token=" + encodeURIComponent(access), clear);
+}
+
+const likeEscape = (s) => s.replace(/[\\%_]/g, "\\$&");
+
+async function adminList(env, url) {
+  const q = (url.searchParams.get("q") ?? "").slice(0, 100);
+  const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "50", 10) || 50, 1), 100);
+  const cursor = url.searchParams.get("cursor") ?? "";
+  const like = q ? "%" + likeEscape(q) + "%" : "%";
+  const prefix = q ? likeEscape(q.toLowerCase()) + "%" : "%";
+  const rows = (await env.DB.prepare(
+    "SELECT code_hash, expires, created, revoked, source, note FROM licences " +
+    "WHERE (code_hash LIKE ? ESCAPE '\\' OR note LIKE ? ESCAPE '\\') AND code_hash > ? ORDER BY code_hash LIMIT ?"
+  ).bind(prefix, like, cursor, limit + 1).all()).results;
+  const page = rows.slice(0, limit);
+  const items = [];
+  for (const r of page) items.push({ ...r, devices: await listDevices(env, r.code_hash) });   // <=100 small queries; fine for one admin
+  return { items, next: rows.length > limit ? page[page.length - 1].code_hash : null };
+}
+
+function daysOf(body) {
+  if (!Number.isInteger(body.days) || body.days < 1 || body.days > 3650) throw new Refusal("bad_days");
+  return body.days;
+}
+
+async function adminMint(env, body, now) {
+  const days = daysOf(body);
+  const note = body.note == null ? null : String(body.note).slice(0, 200);
+  const code = makeCode();
+  const member_exp = now + days * DAY;
+  await env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source, note) VALUES (?, ?, ?, 'manual', ?)")
+    .bind(await hashCode(env, code), member_exp, now, note).run();
+  return { code, member_exp };
+}
+
+async function adminAction(env, request, hash, action, now) {
+  const row = await getLicence(env, hash);
+  if (!row) throw new Refusal("unknown", 404);
+  if (action === "extend") {
+    const expires = Math.max(now, row.expires) + daysOf(await readJson(request)) * DAY;
+    await env.DB.prepare("UPDATE licences SET expires = ? WHERE code_hash = ?").bind(expires, hash).run();
+    return { ok: true, expires };
+  }
+  await env.DB.prepare("UPDATE licences SET revoked = ? WHERE code_hash = ?").bind(action === "revoke" ? 1 : 0, hash).run();
+  return { ok: true, expires: row.expires };
+}
+
+async function adminStats(env, now) {
+  const n = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()).n;
+  return {
+    active: await n("SELECT COUNT(*) n FROM licences WHERE revoked = 0 AND expires > ?", now),
+    expired: await n("SELECT COUNT(*) n FROM licences WHERE revoked = 0 AND expires <= ?", now),
+    revoked: await n("SELECT COUNT(*) n FROM licences WHERE revoked = 1"),
+    devices: await n("SELECT COUNT(*) n FROM devices"),
+    revenue_cents_30d: await n("SELECT COALESCE(SUM(amount_cents), 0) n FROM orders WHERE created > ?", now - 30 * DAY),
+  };
+}
+
+async function admin(request, env, url, now) {
+  await requireAdmin(request, env);
+  const p = url.pathname, m = request.method;
+  if (p === "/admin/stats" && m === "GET") return adminStats(env, now);
+  if (p === "/admin/licences" && m === "GET") return adminList(env, url);
+  if (p === "/admin/licences" && m === "POST") return adminMint(env, await readJson(request), now);
+  const act = /^\/admin\/licences\/([0-9a-f]{64})\/(extend|revoke|unrevoke)$/.exec(p);
+  if (act && m === "POST") return adminAction(env, request, act[1], act[2], now);
+  const dev = /^\/admin\/licences\/([0-9a-f]{64})\/devices\/([0-9a-f]{16,64})$/.exec(p);
+  if (dev && m === "DELETE") {
+    await env.DB.prepare("DELETE FROM devices WHERE code_hash = ? AND device = ?").bind(dev[1], dev[2]).run();
+    return { ok: true };
+  }
+  throw new Refusal("not_found", 404);
+}
+
+// ---- PayPal webhook: refunds and reversals revoke the code of that order ----
+
+// REFUNDED: resource is the refund, the capture is behind its "up" link. REVERSED: resource is the capture.
+export function captureIdOf(event) {
+  if (event?.event_type === "PAYMENT.CAPTURE.REVERSED") return event.resource?.id ?? null;
+  if (event?.event_type === "PAYMENT.CAPTURE.REFUNDED")
+    return /\/captures\/([A-Z0-9]+)$/i.exec(event.resource?.links?.find((l) => l.rel === "up")?.href ?? "")?.[1] ?? null;
+  return null;
+}
+
+async function paypalWebhook(request, env) {
+  const raw = await request.text();
+  if (raw.length > 65536) throw new Refusal("bad_request", 413);
+  let event;
+  try { event = JSON.parse(raw); } catch { throw new Refusal("bad_request"); }
+  const h = (n) => request.headers.get("paypal-" + n);
+  const check = await paypal(env, "/v1/notifications/verify-webhook-signature", {
+    method: "POST",
+    body: JSON.stringify({
+      auth_algo: h("auth-algo"), cert_url: h("cert-url"), transmission_id: h("transmission-id"),
+      transmission_sig: h("transmission-sig"), transmission_time: h("transmission-time"),
+      webhook_id: env.PAYPAL_WEBHOOK_ID, webhook_event: event,
+    }),
+  }).catch(() => null);
+  if (check?.verification_status !== "SUCCESS") throw new Refusal("unauthorized", 401);
+  const captureId = captureIdOf(event);
+  if (captureId)   // a partial refund also revokes: decide by hand if that is not wanted (admin: unrevoke)
+    await env.DB.prepare("UPDATE licences SET revoked = 1 WHERE code_hash = (SELECT code_hash FROM orders WHERE capture_id = ?)").bind(captureId).run();
+  return { ok: true };
+}
+
+// ---- HTTP ----
+
+async function readJson(request) {
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) throw new Refusal("bad_request", 413);
+  if (!raw) return {};
+  try { return JSON.parse(raw) ?? {}; } catch { throw new Refusal("bad_request"); }
+}
+
+const PUBLIC = { "/order": createOrder, "/claim": claim, "/activate": activate, "/status": status };
+
+export function corsOrigin(origin, env) {
+  return origin && (origin === env.SITE || /^http:\/\/localhost(:\d+)?$/.test(origin)) ? origin : null;
+}
 
 export default {
   async fetch(request, env) {
-    const headers = {
-      "Access-Control-Allow-Origin": env.SITE, "Access-Control-Allow-Headers": "Content-Type",
-      "Access-Control-Allow-Methods": "POST", "Content-Type": "application/json", "Cache-Control": "no-store",
-    };
+    const url = new URL(request.url);
+    const origin = corsOrigin(request.headers.get("Origin"), env);
+    const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", Vary: "Origin",
+      ...(origin && { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, Authorization",
+                      "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" }) };
     const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
-    const route = ROUTES[new URL(request.url).pathname];
-    if (!route || request.method !== "POST") return reply({ error: "not_found" }, 404);
+    const now = Math.floor(Date.now() / 1000);
     try {
-      const raw = await request.text();
-      if (raw.length > MAX_BODY) throw new Refusal("bad_request", 413);
-      let body;
-      try { body = JSON.parse(raw); } catch { throw new Refusal("bad_request"); }
-      return reply(await route(env, body ?? {}, Math.floor(Date.now() / 1000)));
+      if (url.pathname === "/auth/github/login" && request.method === "GET") return githubLogin(env);
+      if (url.pathname === "/auth/github/callback" && request.method === "GET") return await githubCallback(request, env);
+      if (url.pathname === "/paypal/webhook" && request.method === "POST") return reply(await paypalWebhook(request, env));
+      if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now));
+      const route = PUBLIC[url.pathname];
+      if (!route || request.method !== "POST") return reply({ error: "not_found" }, 404);
+      const limit = await env.RATE_LIMIT?.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
+      if (limit && !limit.success) throw new Refusal("rate_limited", 429);
+      return reply(await route(env, await readJson(request), now));
     } catch (e) {
       return e instanceof Refusal ? reply({ error: e.error }, e.status) : reply({ error: "server" }, 500);
     }

@@ -1,31 +1,18 @@
 import { validateCatalog, EMULATOR_TYPES, REFIX_EMULATORS, steamHeaderUrl, httpsUrl } from './schema.js';
 import { GitHubStore, LocalStore, ConflictError } from './github.js';
 import { fetchSteamGame, fetchBuilds, buildOnDate, fetchReFixMods, fetchReFixVersion, loadTags, loadExploreIndex } from './steam.js';
+import { h, fill } from './dom.js';
+import { createBluView, WORKER_BASE } from './blu.js';
 
 // Refuse to run inside a frame (CSP frame-ancestors cannot be set from a <meta> tag).
 if (window.top !== window.self) throw new Error('framed');
 
 const TOKEN_KEY = 'bluestar-admin-token';
+const ADMIN_LOGIN = 'Coronitaa';
 const isLocalHost = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 const $ = (id) => document.getElementById(id);
-const state = { store: null, base: null, work: null, sha: null, selected: null, show: 'all', filter: '', source: 'catalog' };
-
-/** Element builder. Text always goes through textContent/value, never innerHTML. */
-function h(tag, props = {}, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(props)) {
-    if (v == null || v === false) continue;
-    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-    else if (k === 'class') el.className = v;
-    else if (k === 'text') el.textContent = v;
-    else if (k === 'value' || k === 'checked') el[k] = v;
-    else if (k === 'src') { el.src = v; el.addEventListener('error', () => el.removeAttribute('src')); }
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c);
-  return el;
-}
+const state = { store: null, token: null, base: null, work: null, sha: null, selected: null, show: 'all', filter: '', source: 'catalog' };
 
 const EMULATOR_LABELS = {
   none: 'Ninguno (Steam original)',
@@ -35,9 +22,6 @@ const EMULATOR_LABELS = {
   onlinefix: 'OnlineFix',
   custom: 'Otro (personalizado)',
 };
-
-/** replaceChildren that skips null/false, which it would otherwise print as the text "null". */
-const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false));
 
 let uid = 0;
 const nextId = (p) => `${p}-${++uid}`;
@@ -54,15 +38,41 @@ function toast(msg) {
 
 // ── Session ────────────────────────────────────────────────────────────────
 
-async function start(store) {
+const DENIED = 'Acceso denegado: esta cuenta de GitHub no es la del administrador.';
+const HASH_ERRORS = { forbidden: DENIED, access_denied: 'Cancelaste el acceso en GitHub.' };
+const VIEWS = { catalogo: 'catalog', membresias: 'blu', ajustes: 'settings' };
+
+const blu = createBluView({
+  root: $('view-blu'),
+  getToken: () => state.token,
+  onUnauthorized: () => signOut('La sesión de GitHub ya no es válida. Entra de nuevo.'),
+  toast: (m) => toast(m),
+});
+
+/** Reads the #token= / #error= the Worker's OAuth callback leaves, and removes it from the URL at once. */
+function consumeAuthHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  const token = p.get('token');
+  const error = p.get('error');
+  if (!token && !error) return null;
+  history.replaceState(null, '', location.pathname + location.search);
+  if (token && /^[\w.-]{10,512}$/.test(token)) { sessionStorage.setItem(TOKEN_KEY, token); return null; }
+  return HASH_ERRORS[error] ?? 'No se pudo iniciar sesión con GitHub.';
+}
+
+async function start(store, token = null) {
   const who = await store.whoami();
+  // The Worker enforces this too; checking here keeps a stranger from ever seeing the panel shell.
+  if (token && who.login.toLowerCase() !== ADMIN_LOGIN.toLowerCase()) throw new Error(DENIED);
   if (!who.canPush) throw new Error(`La cuenta ${who.login} no tiene permiso de escritura en el repo.`);
   state.store = store;
+  state.token = token;
+  state.user = who.login;
   $('session-user').textContent = who.login;
-  $('session').hidden = false;
   $('login').hidden = true;
-  $('app').hidden = false;
+  $('shell').hidden = false;
   await reload();
+  route();
 }
 
 async function reload() {
@@ -76,52 +86,48 @@ async function reload() {
 }
 
 function showLogin(error) {
-  $('app').hidden = true;
-  $('session').hidden = true;
+  $('shell').hidden = true;
   $('publish-bar').hidden = true;
   $('login').hidden = false;
+  $('login-github').href = `${WORKER_BASE}/auth/github/login`;
   $('local-mode').hidden = !isLocalHost;
   $('login-error').hidden = !error;
   $('login-error').textContent = error ?? '';
 }
 
-$('login-form').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const token = $('token').value.trim();
-  $('token').value = '';
-  try {
-    await start(new GitHubStore(token));
-    sessionStorage.setItem(TOKEN_KEY, token);
-  } catch (err) {
-    showLogin(err.message);
-  }
-});
+function signOut(message) {
+  sessionStorage.removeItem(TOKEN_KEY);
+  state.store = null;
+  state.token = null;
+  blu.reset();
+  showLogin(message);
+}
 
-$('token-file-btn').addEventListener('click', () => $('token-file').click());
-$('token-file').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  try {
-    const data = JSON.parse(await file.text());
-    const token = typeof data === 'string' ? data
-      : data?.Admin ?? data?.admin ?? data?.token ?? Object.values(data ?? {}).find((v) => typeof v === 'string');
-    if (typeof token !== 'string' || !token.trim()) throw new Error('El archivo no tiene un token (clave "Admin").');
-    $('token').value = token.trim();
-    $('login-form').requestSubmit();
-  } catch (err) {
-    showLogin(err instanceof SyntaxError ? 'El archivo no es un JSON válido.' : err.message);
+function route() {
+  if (!state.store) return;
+  const name = VIEWS[location.hash.replace(/^#\//, '')] ?? 'catalog';
+  document.body.dataset.view = name;
+  for (const v of Object.values(VIEWS)) $(`view-${v}`).hidden = v !== name;
+  document.querySelectorAll('.nav-list a').forEach((a) => {
+    if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  if (name === 'blu') blu.show();
+  if (name === 'settings') {
+    $('set-user').textContent = state.user;
+    $('set-mode').textContent = state.token ? 'GitHub (OAuth, administrador)' : 'Local, sin GitHub: los commits no salen del navegador';
+    $('set-worker').textContent = WORKER_BASE;
   }
-});
+}
+window.addEventListener('hashchange', route);
 
 $('local-mode').addEventListener('click', () => start(new LocalStore()).catch((err) => showLogin(err.message)));
 
-$('logout').addEventListener('click', () => {
+function logout() {
   if (isDirty() && !confirm('Hay cambios sin publicar. ¿Salir igualmente?')) return;
-  sessionStorage.removeItem(TOKEN_KEY);
-  state.store = null;
-  showLogin();
-});
+  signOut();
+}
+$('logout').addEventListener('click', logout);
+$('logout-2').addEventListener('click', logout);
 
 window.addEventListener('beforeunload', (e) => { if (isDirty()) e.preventDefault(); });
 
@@ -760,9 +766,11 @@ $('publish-form').addEventListener('submit', async (e) => {
 
 // ── Boot ───────────────────────────────────────────────────────────────────
 
+const hashError = consumeAuthHash();
 const saved = sessionStorage.getItem(TOKEN_KEY);
-if (saved) start(new GitHubStore(saved)).catch((err) => { sessionStorage.removeItem(TOKEN_KEY); showLogin(err.message); });
-else showLogin();
+if (saved && !hashError) {
+  start(new GitHubStore(saved), saved).catch((err) => { signOut(err.message); });
+} else showLogin(hashError);
 
 // Exposed for the local-mode check only; never set on the live site.
 if (isLocalHost) window.__bluestarAdmin = { state, normalized };

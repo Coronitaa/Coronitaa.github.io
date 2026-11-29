@@ -42,7 +42,7 @@ export class GitHubStore {
   /** Who the token belongs to and whether it can push to the catalog repo. */
   async whoami() {
     const user = await this.#call('/user');
-    if (user.status === 401) throw new Error('GitHub no acepta ese token (caducado o mal copiado).');
+    if (user.status === 401) throw new Error('GitHub ya no acepta la sesión (caducada o revocada). Entra de nuevo.');
     if (!user.ok) throw new Error(`GitHub respondió ${user.status}.`);
     const login = (await user.json()).login;
     const repo = await this.#call(`/repos/${REPO.owner}/${REPO.repo}`);
