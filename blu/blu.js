@@ -38,11 +38,11 @@
   const methodOf = (kind) => (mpEnabled() && document.querySelector(`input[name="method-${kind}"]:checked`)?.value) || "paypal";
 
   const alreadyClaimedText = (orderId) =>
-    `Tu pago ya se registró. Si no guardaste el código, escribe a ${config().contact || "(contacto pendiente)"} con este número de orden: ${orderId}`;
+    t("Your payment is already registered. If you did not save the code, write to {0} with this order number: {1}", config().contact || t("(contact pending)"), orderId);
 
   function say(kind, text, isError = false) {
     const node = $("status-" + kind);
-    node.textContent = text;
+    node.textContent = t(text);
     node.classList.toggle("is-error", isError);
   }
   function fail(kind, err) {
@@ -88,7 +88,7 @@
 
   const formatDate = (unix) => new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "long" }).format(new Date(unix * 1000));
   const daysLeft = (unix) => Math.ceil((unix - Date.now() / 1000) / DAY);
-  const daysText = (n) => (n === 1 ? "1 day" : n + " days");
+  const daysText = (n) => (n === 1 ? t("1 day") : t("{0} days", n));
 
   // ---- Pending order (only the PayPal order id, never the code)
   function setPending(orderId) {
@@ -209,7 +209,7 @@
 
   function showNewCode(code, memberExp) {
     $("code").textContent = code;
-    $("new-expiry").textContent = "Valid until " + formatDate(memberExp) + " (" + daysText(daysLeft(memberExp)) + ").";
+    $("new-expiry").textContent = t("Valid until {0} ({1}).", formatDate(memberExp), daysText(daysLeft(memberExp)));
     $("saved").checked = false;
     $("saved").disabled = false;
     $("result-new").hidden = false;
@@ -220,20 +220,20 @@
 
   async function copyText(text, button) {
     const label = button.textContent;
-    try { await navigator.clipboard.writeText(text); button.textContent = "Copied"; }
-    catch { button.textContent = "Select it and copy by hand"; }
+    try { await navigator.clipboard.writeText(text); button.textContent = t("Copied"); }
+    catch { button.textContent = t("Select it and copy by hand"); }
     setTimeout(() => { button.textContent = label; }, 2200);
   }
 
   function downloadCode() {
     const text = [
-      "ReFix BLU membership code",
+      t("ReFix BLU membership code"),
       "",
       $("code").textContent,
       "",
-      "Keep this file private. Anyone with the code can use your membership, and a lost code cannot be recovered.",
-      "In the game: open the overlay (Shift+Tab) > Settings > BLU membership, paste the code and press Activate.",
-      "Check the days left or renew at " + location.origin + "/blu/",
+      t("Keep this file private. Anyone with the code can use your membership, and a lost code cannot be recovered."),
+      t("In the game: open the overlay (Shift+Tab) > Settings > BLU membership, paste the code and press Activate."),
+      t("Check the days left or renew at {0}", location.origin + "/blu/"),
       ""
     ].join("\n");
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
@@ -254,17 +254,17 @@
 
   // ---- Result: renewal and status
   function showRenewed(memberExp) {
-    $("renew-out").textContent = "Renewed. The membership now ends on " + formatDate(memberExp) + " (" + daysText(daysLeft(memberExp)) + " left). Time you already had is kept.";
+    $("renew-out").textContent = t("Renewed. The membership now ends on {0} ({1} left). Time you already had is kept.", formatDate(memberExp), daysText(daysLeft(memberExp)));
     $("result-renew").hidden = false;
   }
 
   function showStatus(result) {
     const left = daysLeft(result.member_exp);
     const ended = left <= 0;
-    $("st-status").textContent = result.revoked ? "Cancelled" : ended ? "Expired" : "Active";
+    $("st-status").textContent = t(result.revoked ? "Cancelled" : ended ? "Expired" : "Active");
     $("st-days").textContent = ended || result.revoked ? "0" : String(left);
-    $("st-ends").textContent = (ended ? "Ended " : "Ends ") + formatDate(result.member_exp);
-    $("st-slots").textContent = result.slots_used + " of " + MAX_SLOTS;
+    $("st-ends").textContent = t(ended ? "Ended {0}" : "Ends {0}", formatDate(result.member_exp));
+    $("st-slots").textContent = t("{0} of {1}", result.slots_used, MAX_SLOTS);
     $("result-check").hidden = false;
   }
 
@@ -299,14 +299,14 @@
     const button = $("form-" + kind).querySelector('button[type="submit"]');
     const paypal = { label: label.textContent, hint: hint.textContent, button: button.textContent };
     const usdField = { min: amount.min, max: amount.max, step: amount.step, value: amount.value };
-    const arsHint = `Paid in Argentine pesos through MercadoPago (Argentina only). Minimum ${mpMinArs()} ARS for one year; anything above it is a donation.`;
+    const arsHint = t("Paid in Argentine pesos through MercadoPago (Argentina only). Minimum {0} ARS for one year; anything above it is a donation.", mpMinArs());
     $("methods-" + kind).hidden = false;
     $("form-" + kind).addEventListener("change", (event) => {
       if (event.target.name !== "method-" + kind) return;
       const ars = event.target.value === "mercadopago";
-      label.textContent = ars ? "Amount in ARS" : paypal.label;
+      label.textContent = ars ? t("Amount in ARS") : paypal.label;
       hint.textContent = ars ? arsHint : paypal.hint;
-      button.textContent = ars ? "Continue to MercadoPago" : paypal.button;
+      button.textContent = ars ? t("Continue to MercadoPago") : paypal.button;
       Object.assign(amount, ars ? { min: String(mpMinArs()), max: "", step: "1", value: String(mpMinArs()) } : usdField);
       say(kind, "");
     });
@@ -316,7 +316,7 @@
     const needAmount = (kind) => {
       const ars = methodOf(kind) === "mercadopago";
       const amount = (ars ? parseArs : parseAmount)($("amount-" + kind).value);
-      if (!amount) say(kind, ars ? `The amount must be at least ${mpMinArs()} ARS.` : MESSAGES.invalid_amount, true);
+      if (!amount) say(kind, ars ? t("The amount must be at least {0} ARS.", mpMinArs()) : MESSAGES.invalid_amount, true);
       return amount;
     };
     const pay = (kind, amount, code) => (methodOf(kind) === "mercadopago" ? startMercadoPago : startPayment)(kind, amount, code);
@@ -388,7 +388,7 @@
   const selectTab = setupTabs();
   setupForms();
   if (!isHttpsUrl(apiBase())) {
-    $("config-notice").textContent = MESSAGES.not_configured;
+    $("config-notice").textContent = t(MESSAGES.not_configured);
     $("config-notice").hidden = false;
   }
   const query = new URLSearchParams(location.search);

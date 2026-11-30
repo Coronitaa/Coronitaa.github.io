@@ -407,3 +407,6 @@ details > div p:last-child { margin-bottom: 0; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+.lang-toggle { margin-left: auto; min-height: 44px; padding: 0 10px; border: 2px solid var(--rule); background: none; color: inherit; font: 500 0.8rem/1.5 var(--mono); cursor: pointer; }
+.lang-toggle:hover { border-color: var(--ink); }

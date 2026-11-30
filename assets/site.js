@@ -13,7 +13,7 @@
   }
 
   function linkRow(label, url) {
-    const a = el("a", "btn btn--ghost", "Open " + label);
+    const a = el("a", "btn btn--ghost", t("Open {0}", label));
     a.href = url.trim();
     a.rel = "noopener noreferrer";
     a.target = "_blank";
@@ -23,15 +23,15 @@
   }
 
   function addressRow(label, network, address) {
-    const copy = el("button", "btn btn--ghost", "Copy address");
+    const copy = el("button", "btn btn--ghost", t("Copy address"));
     copy.type = "button";
     copy.addEventListener("click", async () => {
-      try { await navigator.clipboard.writeText(address); copy.textContent = "Copied"; }
-      catch { copy.textContent = "Select it and copy by hand"; }
-      setTimeout(() => { copy.textContent = "Copy address"; }, 2200);
+      try { await navigator.clipboard.writeText(address); copy.textContent = t("Copied"); }
+      catch { copy.textContent = t("Select it and copy by hand"); }
+      setTimeout(() => { copy.textContent = t("Copy address"); }, 2200);
     });
     const wrap = el("div", "addr");
-    wrap.append(el("span", "", "Network: " + network), el("code", "", address), copy);
+    wrap.append(el("span", "", t("Network: {0}", network)), el("code", "", address), copy);
     const li = el("li");
     li.append(el("strong", "", label), wrap);
     return li;
@@ -65,7 +65,7 @@
     const setOpen = (open, refocus) => {
       toggle.setAttribute("aria-expanded", String(open));
       nav.classList.toggle("is-open", open);
-      if (label) label.textContent = open ? "Close" : "Menu";
+      if (label) label.textContent = t(open ? "Close" : "Menu");
       if (!open && refocus) toggle.focus();
     };
     toggle.addEventListener("click", () => setOpen(toggle.getAttribute("aria-expanded") !== "true"));
