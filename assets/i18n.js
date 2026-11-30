@@ -50,18 +50,25 @@
     walkPage((key, apply) => { if (Object.hasOwn(dict, key)) apply(dict[key]); });
   }
 
-  const row = document.querySelector(".masthead-row");
-  if (row) {
-    const other = lang === "es" ? "en" : "es";
+  // Language switch under the footer text. The choice is saved and wins over the browser language.
+  const home = document.querySelector(".footer-grid > div");
+  if (!home) return;
+  const group = document.createElement("div");
+  group.className = "lang-switch";
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", lang === "es" ? "Idioma" : "Language");
+  for (const [code, name] of [["es", "Español"], ["en", "English"]]) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "lang-toggle";
-    button.lang = other;
-    button.textContent = other === "es" ? "Español" : "English";
+    button.lang = code;
+    button.textContent = name;
+    button.setAttribute("aria-pressed", String(code === lang));
     button.addEventListener("click", () => {
-      try { localStorage.setItem(KEY, other); } catch { return; }
+      if (code === lang) return;
+      try { localStorage.setItem(KEY, code); } catch { return; }
       location.reload();
     });
-    row.querySelector(".brand").after(button);
+    group.append(button);
   }
+  home.append(group);
 })();
