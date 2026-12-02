@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ReFix: Steam and Epic copies in one lobby</title>
-<meta name="description" content="ReFix implements the Steam and Epic online APIs locally and carries multiplayer over its own LAN and P2P transport, so Steam and Epic copies of a game can play together.">
+<title>ReFix: Steam, Epic and Microsoft Store copies in one lobby</title>
+<meta name="description" content="ReFix implements the Steam and Epic online APIs locally and carries multiplayer over its own LAN and P2P transport, so Steam, Epic and Microsoft Store (EOS) copies of a game can play together.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f43ff'/%3E%3C/svg%3E">
 <link rel="preload" href="../assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
@@ -39,7 +39,7 @@
 <main id="main">
   <section class="hero on-dark" aria-labelledby="hero-title">
     <div class="wrap">
-      <h1 id="hero-title">Your Steam copy and their Epic copy, in one lobby.</h1>
+      <h1 id="hero-title">Steam, Epic and Microsoft Store copies, in one lobby.</h1>
       <div class="hero-row">
         <p class="hero-lead">ReFix implements the Steam and Epic online APIs on your PC and carries the multiplayer over its own LAN and P2P transport. Both stores end up on the same transport, so a Steam copy and an Epic copy of the same game can play together. Microsoft Store copies of games that use Epic Online Services can join them too.</p>
         <div>
@@ -55,9 +55,9 @@
         <figcaption class="sr-only">How two copies of one game reach the same lobby through ReFix</figcaption>
         <ol class="route">
           <li>
-            <h3>Two copies of one game</h3>
+            <h3>Copies from each store</h3>
             <div class="chip">Steam copy<small>calls the Steam API</small></div>
-            <div class="chip">Epic copy<small>calls the EOS API</small></div>
+            <div class="chip">Epic &amp; Microsoft Store<small>calls the EOS API</small></div>
           </li>
           <li>
             <h3>ReFix, on your PC</h3>
@@ -71,7 +71,7 @@
           </li>
           <li>
             <h3>One lobby</h3>
-            <p>Players from both stores in the same room, invited and joined from the overlay.</p>
+            <p>Players from Steam, Epic and Microsoft Store in the same room, invited and joined from the overlay.</p>
           </li>
         </ol>
       </figure>
