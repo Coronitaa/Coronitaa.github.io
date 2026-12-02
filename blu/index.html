@@ -6,8 +6,8 @@
 <!-- TODO(owner): once the Worker is deployed, narrow connect-src from https://*.workers.dev to its exact origin. The paypal.com entries are what PayPal's checkout script needs. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.paypal.com https://*.paypal.com; frame-src https://www.paypal.com https://*.paypal.com; connect-src 'self' https://*.workers.dev https://*.paypal.com; img-src 'self' data: https://*.paypal.com https://*.paypalobjects.com; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>ReFix BLU: pay what you want, from 5 USD a year</title>
-<meta name="description" content="ReFix BLU is the optional cosmetic membership: overlay styles, colours, sound packs and applying community packs. Pay what you want, 5 USD minimum per year, valid on 2 PCs, no account.">
+<title>ReFix &amp; BlueStar BLU: pay what you want, from 5 USD a year</title>
+<meta name="description" content="BLU is the optional membership for ReFix and BlueStar: BlueStar layouts, styles, colours and mod manager, plus ReFix overlay styles, colours, sound packs and community packs. Pay what you want, 5 USD minimum per year, valid on 2 PCs, no account.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f43ff'/%3E%3C/svg%3E">
 <link rel="preload" href="../assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
@@ -44,8 +44,8 @@
   <div class="wrap">
     <div class="page-head blu-head">
       <div>
-        <h1>ReFix <span class="blue">BLU</span></h1>
-        <p class="lede">The optional membership that supports ReFix. Pay what you want, from 5 USD a year. It works on 2 PCs, and there is no account to make.</p>
+        <h1>ReFix &amp; BlueStar <span class="blue">BLU</span></h1>
+        <p class="lede">The optional membership that supports ReFix and BlueStar. One code works on 2 PCs for both apps, pay what you want from 5 USD a year, with no account to make.</p>
       </div>
       <dl class="terms-short">
         <div><dt>Price</dt><dd>You choose, 5.00 USD minimum per year</dd></div>
@@ -91,7 +91,7 @@
           </div>
           <p class="note note--warn"><b>Save it now.</b> This page shows the code once. ReFix keeps no account or email, so a lost code cannot be recovered, and anyone who has it can use your membership.</p>
           <p id="new-expiry"></p>
-          <p>In the game, open the overlay (Shift+Tab), then Settings, then BLU membership. Paste the code and press Activate.</p>
+          <p>In BlueStar, open Settings, then BLU. In a game with ReFix, open the overlay (Shift+Tab), then Settings, then BLU membership. Activating it in either app unlocks both on that PC.</p>
           <label class="check"><input type="checkbox" id="saved"> I saved my code</label>
         </div>
       </div>
@@ -146,15 +146,16 @@
       <div>
         <h2 id="unlocks-title">What BLU unlocks</h2>
         <ul class="plain-list">
-          <li><b>Overlay styles.</b> All the animated and static styles.</li>
-          <li><b>Colours.</b> Primary and secondary colours, with presets.</li>
-          <li><b>Sound packs.</b> Every extra pack for the overlay sounds.</li>
-          <li><b>Community packs.</b> Applying the packs other people make. See the <a href="../community/">community page</a>.</li>
+          <li><b>BlueStar layouts and styles.</b> All 8 layouts (including Big Picture, Compact and Floating) and 26 illustrated and animated styles.</li>
+          <li><b>BlueStar colours.</b> Editable primary, secondary, background and surface colours per style, plus 16 presets.</li>
+          <li><b>BlueStar mod manager.</b> Browse and install mods from Steam Workshop, Thunderstore, CurseForge, Nexus Mods or local files, manage modpacks, and install UE4SS and BepInEx.</li>
+          <li><b>ReFix overlay styles and colours.</b> All animated and static overlay styles, plus primary and secondary colours with presets.</li>
+          <li><b>ReFix sound and community packs.</b> Every extra overlay sound pack and applying <a href="../community/">community packs</a>.</li>
         </ul>
       </div>
       <div>
         <h2>What stays free</h2>
-        <p class="free-copy">The Classic style, opacity, the Soft sounds, your own custom sound packs and every other ReFix feature. BLU is cosmetic and changes nothing about how games run.</p>
+        <p class="free-copy">The Classic style and layout, managing already-installed mods (enable, disable and remove), ReFix multiplayer, profiles, achievements, syncing, Soft sounds and your own custom sound packs. One BLU code covers both apps on the same PC.</p>
         <div class="soon" aria-label="BLU+, coming soon">
           <strong>BLU+</strong>
           <span class="tag">Coming soon</span>
@@ -178,7 +179,7 @@
       </details>
       <details>
         <summary>Do I need to be online?</summary>
-        <div><p>The game checks in when it starts and you are online. Offline, the membership keeps working for up to 7 days after the last check.</p></div>
+        <div><p>BlueStar and ReFix check in when they start and you are online. Offline, the membership keeps working for up to 7 days after the last check.</p></div>
       </details>
     </section>
   </div>
