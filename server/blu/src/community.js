@@ -1,5 +1,7 @@
 // Coronas Studio Community: compatibility scoring, D1 report storage, and GitHub issue routing.
 
+import { getGitHubToken, sendIssueCreatedEmail } from "./email-bridge.js";
+
 export const MAX_REPORT_BODY = 256 * 1024;   // 256 KB cap for log attachments (keeps D1 & GitHub API lightweight)
 
 const SOURCES = new Set(["own", "bluestar_explore", "bluestar_import"]);
@@ -717,11 +719,11 @@ export function validateReportPayload(body) {
 
 // ---- GitHub REST API ----
 
-async function createGitHubIssue(env, repo, { title, body, labels }) {
+async function createGitHubIssue(env, token, repo, { title, body, labels }) {
   const owner = env.ADMIN_LOGIN || "Coronitaa";
   const url = `https://api.github.com/repos/${owner}/${repo}/issues`;
   const headers = {
-    Authorization: `Bearer ${env.GITHUB_ISSUES_TOKEN}`,
+    Authorization: `Bearer ${token}`,
     Accept: "application/vnd.github+json",
     "User-Agent": "coronas-community",
     "Content-Type": "application/json",
@@ -931,8 +933,10 @@ export async function communityReport(env, body, now, clientIp = null) {
   let issueWarning = null;
   let issueTemplates = null;
 
+  let refixMd = null;
+  let bluestarMd = null;
   if (needsRefixIssue || needsBluestarIssue) {
-    const token = env.GITHUB_ISSUES_TOKEN;
+    const token = await getGitHubToken(env);
     if (!token) {
       issueWarning = "github_token_unconfigured";
       issueTemplates = {
@@ -944,16 +948,16 @@ export async function communityReport(env, body, now, clientIp = null) {
       if (needsRefixIssue) {
         const category = inferIssueCategory(data, "ReFix");
         const title = buildIssueTitle(data, "ReFix");
-        const md = formatGitHubIssue(data, "ReFix", null);
-        const created = await createGitHubIssue(env, "ReFix", { title, body: md, labels: ["community-report", category] }).catch(() => null);
+        refixMd = formatGitHubIssue(data, "ReFix", null);
+        const created = await createGitHubIssue(env, token, "ReFix", { title, body: refixMd, labels: ["community-report", category] }).catch(() => null);
         if (created) refixIssue = { ...created, category };
         else apiFailed = true;
       }
       if (needsBluestarIssue) {
         const category = inferIssueCategory(data, "BlueStar");
         const title = buildIssueTitle(data, "BlueStar");
-        const md = formatGitHubIssue(data, "BlueStar", refixIssue?.url ?? null);
-        const created = await createGitHubIssue(env, "BlueStar", { title, body: md, labels: ["community-report", category] }).catch(() => null);
+        bluestarMd = formatGitHubIssue(data, "BlueStar", refixIssue?.url ?? null);
+        const created = await createGitHubIssue(env, token, "BlueStar", { title, body: bluestarMd, labels: ["community-report", category] }).catch(() => null);
         if (created) bluestarIssue = { ...created, category };
         else apiFailed = true;
       }
@@ -1036,6 +1040,30 @@ export async function communityReport(env, body, now, clientIp = null) {
   }
 
   clearCommunityCaches(data.app_id);
+
+  // Send polite confirmation email with a copy of the created issue(s) if reporter provided an email.
+  if (data.contact_email) {
+    if (refixIssue && refixMd) {
+      await sendIssueCreatedEmail(env, {
+        to: data.contact_email,
+        repo: "ReFix",
+        issueNumber: refixIssue.number,
+        issueUrl: refixIssue.url,
+        gameName: data.game_name,
+        issueBody: refixMd,
+      });
+    }
+    if (bluestarIssue && bluestarMd) {
+      await sendIssueCreatedEmail(env, {
+        to: data.contact_email,
+        repo: "BlueStar",
+        issueNumber: bluestarIssue.number,
+        issueUrl: bluestarIssue.url,
+        gameName: data.game_name,
+        issueBody: bluestarMd,
+      });
+    }
+  }
 
   return {
     ok: true,

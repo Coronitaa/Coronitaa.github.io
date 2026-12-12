@@ -751,6 +751,11 @@ function renderGameDetailContent(rec, detailData, loadingIssues, issuesError) {
   const openBsLink = el("a", "btn btn--bluestar", tr("Open in BlueStar"));
   openBsLink.href = `bluestar://explore/${rec.appId}`;
 
+  const steamLink = el("a", "btn btn--ghost", tr("View on Steam"));
+  steamLink.href = `https://store.steampowered.com/app/${rec.appId}/`;
+  steamLink.target = "_blank";
+  steamLink.rel = "noopener noreferrer";
+
   const copyBtn = el("button", "btn btn--ghost", tr("Copy AppID"));
   copyBtn.type = "button";
   copyBtn.addEventListener("click", async () => {
@@ -773,12 +778,25 @@ function renderGameDetailContent(rec, detailData, loadingIssues, issuesError) {
   msStoreLink.target = "_blank";
   msStoreLink.rel = "noopener noreferrer";
 
-  getActions.append(openBsLink, releaseLink, msStoreLink, copyBtn);
   const getNote = el(
     "p",
     "gd-get-note",
     tr("If BlueStar does not open automatically, download the latest release from GitHub or install it from the Microsoft Store, then paste the AppID into Explore.")
   );
+
+  openBsLink.addEventListener("click", () => {
+    let blurred = false;
+    const onBlur = () => { blurred = true; };
+    window.addEventListener("blur", onBlur, { once: true });
+    setTimeout(() => {
+      window.removeEventListener("blur", onBlur);
+      if (!blurred) {
+        getNote.textContent = tr("BlueStar did not respond to the bluestar:// link. Make sure you have the latest version installed (GitHub or Microsoft Store), or copy the AppID and paste it in BlueStar Explore.");
+      }
+    }, 1400);
+  });
+
+  getActions.append(openBsLink, steamLink, releaseLink, msStoreLink, copyBtn);
   getBox.append(getActions, getNote);
   detailBodyEl.append(getBox);
 

@@ -14,8 +14,10 @@ import {
   adminSetIssueState,
   adminSetReviewStatus,
   adminClearCooldowns,
+  clearCommunityCaches,
   MAX_REPORT_BODY,
 } from "./community.js";
+import { handleGitHubWebhook, handleInboundEmail } from "./email-bridge.js";
 
 export const DAY = 86400;
 export const YEAR = 365 * DAY;
@@ -609,6 +611,13 @@ export default {
       if (url.pathname === "/auth/github/callback" && request.method === "GET") return await githubCallback(request, env);
       if (url.pathname === "/paypal/webhook" && request.method === "POST") return reply(await paypalWebhook(request, env));
       if (url.pathname === "/mp/webhook" && request.method === "POST") return reply(await mpWebhook(request, env, url));
+      if (url.pathname === "/github/webhook" && request.method === "POST") {
+        const out = await handleGitHubWebhook(request, env, async (appId) => {
+          clearCommunityCaches(appId);
+          await purgeCommunityEdgeCache(url, appId);
+        });
+        return reply(out, out.status || 200);
+      }
       if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now));
       if (url.pathname === "/community/summary" && request.method === "GET") {
         return await cachedCommunityGet(request, url, headers, () => communitySummary(env, now));
@@ -650,5 +659,8 @@ export default {
         ? reply({ error: e.error }, e.status)
         : reply({ error: "server" }, 500);
     }
+  },
+  async email(message, env, ctx) {
+    ctx.waitUntil(handleInboundEmail(message, env));
   },
 };
