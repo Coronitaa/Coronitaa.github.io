@@ -3,6 +3,7 @@ import { GitHubStore, LocalStore, ConflictError } from './github.js';
 import { fetchSteamGame, fetchBuilds, buildOnDate, fetchReFixMods, fetchReFixVersion, loadTags, loadExploreIndex } from './steam.js';
 import { h, fill } from './dom.js';
 import { createBluView, WORKER_BASE } from './blu.js';
+import { createCommunityAdminView } from './community-admin.js';
 
 // Refuse to run inside a frame (CSP frame-ancestors cannot be set from a <meta> tag).
 if (window.top !== window.self) throw new Error('framed');
@@ -40,10 +41,17 @@ function toast(msg) {
 
 const DENIED = 'Acceso denegado: esta cuenta de GitHub no es la del administrador.';
 const HASH_ERRORS = { forbidden: DENIED, access_denied: 'Cancelaste el acceso en GitHub.' };
-const VIEWS = { catalogo: 'catalog', membresias: 'blu', ajustes: 'settings' };
+const VIEWS = { comunidad: 'community', catalogo: 'catalog', membresias: 'blu', ajustes: 'settings' };
 
 const blu = createBluView({
   root: $('view-blu'),
+  getToken: () => state.token,
+  onUnauthorized: () => signOut('La sesión de GitHub ya no es válida. Entra de nuevo.'),
+  toast: (m) => toast(m),
+});
+
+const communityAdmin = createCommunityAdminView({
+  root: $('view-community'),
   getToken: () => state.token,
   onUnauthorized: () => signOut('La sesión de GitHub ya no es válida. Entra de nuevo.'),
   toast: (m) => toast(m),
@@ -100,17 +108,19 @@ function signOut(message) {
   state.store = null;
   state.token = null;
   blu.reset();
+  communityAdmin.reset();
   showLogin(message);
 }
 
 function route() {
   if (!state.store) return;
-  const name = VIEWS[location.hash.replace(/^#\//, '')] ?? 'catalog';
+  const name = VIEWS[location.hash.replace(/^#\//, '')] ?? 'community';
   document.body.dataset.view = name;
   for (const v of Object.values(VIEWS)) $(`view-${v}`).hidden = v !== name;
   document.querySelectorAll('.nav-list a').forEach((a) => {
     if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  if (name === 'community') communityAdmin.show();
   if (name === 'blu') blu.show();
   if (name === 'settings') {
     $('set-user').textContent = state.user;

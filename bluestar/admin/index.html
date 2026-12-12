@@ -4,10 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- connect-src: GitHub (login check + catalog commits), Steam data, and the BLU Worker. Keep the Worker origin in step with WORKER_BASE in blu.js. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://shared.steamstatic.com https://cdn.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.cloudflare.steamstatic.com https://shared.akamai.steamstatic.com https://cdn.akamai.steamstatic.com https://steamcdn-a.akamaihd.net https://raw.githubusercontent.com https://coronitaa.github.io; connect-src 'self' https://api.github.com https://api.steamcmd.net https://raw.githubusercontent.com https://refix-blu.blufix.workers.dev; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://shared.steamstatic.com https://cdn.steamstatic.com https://shared.cloudflare.steamstatic.com https://cdn.cloudflare.steamstatic.com https://shared.akamai.steamstatic.com https://cdn.akamai.steamstatic.com https://steamcdn-a.akamaihd.net https://raw.githubusercontent.com https://coronitaa.github.io; connect-src 'self' https://api.github.com https://api.steamcmd.net https://raw.githubusercontent.com https://refix-blu.blufix.workers.dev; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<title>BlueStar · Panel de administración</title>
+<title>Corøna's Studios · Panel de administración</title>
+<link rel="preload" href="../../assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="admin.css">
 <script type="module" src="app.js"></script>
 </head>
@@ -30,19 +31,22 @@
 
 <div id="shell" class="shell" hidden>
   <nav class="nav" aria-label="Secciones del panel">
-    <p class="nav-brand">BlueStar <span>admin</span></p>
+    <p class="nav-brand">Corøna's Studios <span>admin</span></p>
     <ul class="nav-list">
-      <li><a href="#/catalogo" data-view="catalog">Catálogo</a></li>
+      <li><a href="#/comunidad" data-view="community">Comunidad</a></li>
       <li><a href="#/membresias" data-view="blu">Membresías BLU</a></li>
+      <li><a href="#/catalogo" data-view="catalog">Juegos curados</a></li>
       <li><a href="#/ajustes" data-view="settings">Ajustes</a></li>
     </ul>
     <div class="nav-foot">
+      <a class="btn btn-nav" href="../../community/">Ver sitio</a>
       <span id="session-user" class="nav-user"></span>
       <button type="button" id="logout" class="btn btn-nav">Salir</button>
     </div>
   </nav>
 
   <main class="stage">
+    <section id="view-community" class="view" aria-label="Comunidad y reportes" hidden></section>
     <section id="view-catalog" class="view" aria-label="Catálogo" hidden>
       <div id="app" class="app">
         <aside class="games" aria-label="Juegos del catálogo">

@@ -1049,3 +1049,154 @@ export async function communityReport(env, body, now, clientIp = null) {
     summary,
   };
 }
+
+
+// ---- Admin moderation handlers (requireAdmin enforced by worker.js) ----
+
+export async function adminCommunityStats(env, now) {
+  const one = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).first()) ?? {};
+  const totalReports = Number((await one("SELECT COUNT(*) n FROM community_reports")).n ?? 0);
+  const uniqueGames = Number((await one("SELECT COUNT(DISTINCT app_id) n FROM community_reports")).n ?? 0);
+  const totalIssues = Number((await one("SELECT COUNT(*) n FROM community_issues")).n ?? 0);
+  const openIssues = Number((await one("SELECT COUNT(*) n FROM community_issues WHERE state = 'open'")).n ?? 0);
+  const suggestionsCount = Number((await one("SELECT COUNT(*) n FROM community_reports WHERE suggestion IS NOT NULL AND TRIM(suggestion) != ''")).n ?? 0);
+  const ratingRow = await one("SELECT AVG(rating) avg, COUNT(rating) cnt FROM community_reports WHERE rating IS NOT NULL");
+  let activeCooldowns = 0;
+  try {
+    activeCooldowns = Number((await one("SELECT COUNT(*) n FROM community_rate_limits WHERE expires > ?", now)).n ?? 0);
+  } catch { /* ignore if not migrated */ }
+  return {
+    totalReports,
+    uniqueGames,
+    totalIssues,
+    openIssues,
+    suggestionsCount,
+    avgRating: ratingRow.cnt ? Math.round(Number(ratingRow.avg) * 10) / 10 : null,
+    ratingCount: Number(ratingRow.cnt ?? 0),
+    activeCooldowns,
+  };
+}
+
+export async function adminCommunityReports(env, url) {
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
+  const outcome = (url.searchParams.get("outcome") ?? "").trim();
+  const emulator = (url.searchParams.get("emulator") ?? "").trim();
+  const source = (url.searchParams.get("source") ?? "").trim();
+  const hasIssue = url.searchParams.get("hasIssue") === "1";
+  const hasSuggestion = url.searchParams.get("hasSuggestion") === "1";
+  const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "40", 10) || 40, 1), 100);
+  const offset = Math.max(parseInt(url.searchParams.get("offset") ?? "0", 10) || 0, 0);
+
+  const where = [];
+  const params = [];
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+    where.push("(game_name LIKE ? ESCAPE '\\' OR CAST(app_id AS TEXT) LIKE ? ESCAPE '\\' OR COALESCE(contact_github, '') LIKE ? ESCAPE '\\' OR COALESCE(contact_email, '') LIKE ? ESCAPE '\\' OR COALESCE(preset_name, '') LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like, like);
+  }
+  if (REFIX_OUTCOMES.has(outcome)) {
+    where.push("refix_outcome = ?");
+    params.push(outcome);
+  } else if (outcome === "bs_issues") {
+    where.push("bluestar_outcome = 'issues'");
+  }
+  if (EMULATORS.has(emulator)) {
+    where.push("emulator = ?");
+    params.push(emulator);
+  }
+  if (SOURCES.has(source)) {
+    where.push("source = ?");
+    params.push(source);
+  }
+  if (hasIssue) {
+    where.push("(refix_issue_url IS NOT NULL OR bluestar_issue_url IS NOT NULL)");
+  }
+  if (hasSuggestion) {
+    where.push("(suggestion IS NOT NULL AND TRIM(suggestion) != '')");
+  }
+
+  const clause = where.length ? "WHERE " + where.join(" AND ") : "";
+  const rows = (await env.DB.prepare(
+    `SELECT * FROM community_reports ${clause} ORDER BY created DESC LIMIT ? OFFSET ?`
+  ).bind(...params, limit + 1, offset).all()).results ?? [];
+
+  const page = rows.slice(0, limit);
+  const reportIds = page.map((r) => r.id);
+  const issuesByReport = new Map();
+  if (reportIds.length) {
+    const placeholders = reportIds.map(() => "?").join(",");
+    const issRows = (await env.DB.prepare(
+      `SELECT id, app_id, repo, issue_number, issue_url, title, category, state, created, report_id FROM community_issues WHERE report_id IN (${placeholders})`
+    ).bind(...reportIds).all()).results ?? [];
+    for (const iss of issRows) {
+      if (!issuesByReport.has(iss.report_id)) issuesByReport.set(iss.report_id, []);
+      issuesByReport.get(iss.report_id).push(iss);
+    }
+  }
+
+  const items = page.map((r) => ({
+    ...r,
+    refix_details: safeParseJson(r.refix_details_json),
+    bluestar_details: safeParseJson(r.bluestar_details_json),
+    issues: issuesByReport.get(r.id) ?? [],
+  }));
+
+  return {
+    items,
+    hasMore: rows.length > limit,
+    nextOffset: rows.length > limit ? offset + limit : null,
+  };
+}
+
+export async function adminDeleteReport(env, reportId, now) {
+  const existing = await env.DB.prepare("SELECT app_id, game_name FROM community_reports WHERE id = ?").bind(reportId).first();
+  if (!existing) throw new CommunityError("not_found", 404);
+  const appId = existing.app_id;
+
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM community_issues WHERE report_id = ?").bind(reportId),
+    env.DB.prepare("DELETE FROM community_reports WHERE id = ?").bind(reportId),
+  ]);
+
+  const remaining = (await env.DB.prepare(
+    "SELECT game_name, created, emulator, refix_version, refix_outcome, bluestar_version, bluestar_outcome, bluestar_details_json, preset_id, preset_name " +
+    "FROM community_reports WHERE app_id = ? ORDER BY created DESC LIMIT 500"
+  ).bind(appId).all()).results ?? [];
+
+  try {
+    if (!remaining.length) {
+      await env.DB.prepare("DELETE FROM community_game_stats WHERE app_id = ?").bind(appId).run();
+    } else {
+      const summary = scoreGame(remaining);
+      const lastReported = remaining[0].created ?? now;
+      const gameName = remaining[0].game_name || existing.game_name;
+      await env.DB.prepare(
+        "INSERT INTO community_game_stats (app_id, game_name, last_reported, total_reports, summary_json, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, ?) " +
+        "ON CONFLICT(app_id) DO UPDATE SET game_name = excluded.game_name, last_reported = excluded.last_reported, " +
+        "total_reports = excluded.total_reports, summary_json = excluded.summary_json, updated_at = excluded.updated_at"
+      ).bind(appId, gameName, lastReported, summary.totalReports, JSON.stringify(summary), now).run();
+    }
+  } catch { /* ignore if stats table missing */ }
+
+  clearCommunityCaches(appId);
+  return { ok: true, appId };
+}
+
+export async function adminSetIssueState(env, issueId, body) {
+  const state = body?.state === "closed" ? "closed" : body?.state === "open" ? "open" : null;
+  if (!state) throw new CommunityError("bad_request");
+  const existing = await env.DB.prepare("SELECT app_id FROM community_issues WHERE id = ?").bind(issueId).first();
+  if (!existing) throw new CommunityError("not_found", 404);
+  await env.DB.prepare("UPDATE community_issues SET state = ? WHERE id = ?").bind(state, issueId).run();
+  clearCommunityCaches(existing.app_id);
+  return { ok: true, id: issueId, state, appId: existing.app_id };
+}
+
+export async function adminClearCooldowns(env) {
+  cooldownMem.clear();
+  try {
+    await env.DB.prepare("DELETE FROM community_rate_limits").run();
+  } catch { /* ignore */ }
+  return { ok: true };
+}

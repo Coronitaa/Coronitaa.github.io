@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS licences (
   created   INTEGER NOT NULL,
   revoked   INTEGER NOT NULL DEFAULT 0,
   source    TEXT NOT NULL,                -- paypal | mercadopago | manual
-  note      TEXT
+  note      TEXT,
+  code_tail TEXT                          -- last 4 chars of BLU-XXXX-XXXX-XXXX-XXXX for admin identification
 );
 CREATE TABLE IF NOT EXISTS devices (
   code_hash  TEXT NOT NULL,
@@ -17,11 +18,12 @@ CREATE TABLE IF NOT EXISTS devices (
 );
 -- One row per captured PayPal order: makes /claim idempotent.
 CREATE TABLE IF NOT EXISTS orders (
-  order_id     TEXT PRIMARY KEY,
-  code_hash    TEXT NOT NULL,
-  amount_cents INTEGER NOT NULL,
-  created      INTEGER NOT NULL,
-  capture_id   TEXT                     -- PayPal capture / MercadoPago payment id (order_id "mp:<id>"), to revoke on refund
+  order_id         TEXT PRIMARY KEY,
+  code_hash        TEXT NOT NULL,
+  amount_cents     INTEGER NOT NULL,
+  created          INTEGER NOT NULL,
+  capture_id       TEXT,                  -- PayPal capture / MercadoPago payment id (order_id "mp:<id>"), to revoke on refund
+  amount_ars_cents INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS orders_capture ON orders (capture_id);
 -- MercadoPago preferences waiting for payment (ref = external_reference). Rows older than 30 days are purged on each new preference.

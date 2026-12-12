@@ -2,7 +2,18 @@
 // Privacy: no accounts, no cookies except the short OAuth state, no logs. The database keeps only HMAC(code),
 // device tags and dates.
 
-import { communityBanner, communityGame, communityReport, communitySummary, MAX_REPORT_BODY } from "./community.js";
+import {
+  communityBanner,
+  communityGame,
+  communityReport,
+  communitySummary,
+  adminCommunityStats,
+  adminCommunityReports,
+  adminDeleteReport,
+  adminSetIssueState,
+  adminClearCooldowns,
+  MAX_REPORT_BODY,
+} from "./community.js";
 
 export const DAY = 86400;
 export const YEAR = 365 * DAY;
@@ -168,13 +179,16 @@ async function renewHashOf(env, renewCode) {
 }
 
 // Shared by PayPal and MercadoPago: one order row (idempotency) + new licence or additive renewal, atomically.
-async function recordPurchase(env, { orderId, renewHash, cents, captureId, source }, now) {
+async function recordPurchase(env, { orderId, renewHash, cents, arsCents = 0, captureId, source }, now) {
   const code = renewHash ? null : makeCode();
+  const codeTail = code ? code.slice(-4) : null;
   const hash = renewHash ?? await hashCode(env, code);
-  const orderStmt = env.DB.prepare("INSERT INTO orders (order_id, code_hash, amount_cents, created, capture_id) VALUES (?, ?, ?, ?, ?)").bind(orderId, hash, cents, now, captureId);
+  const orderStmt = env.DB.prepare(
+    "INSERT INTO orders (order_id, code_hash, amount_cents, created, capture_id, amount_ars_cents) VALUES (?, ?, ?, ?, ?, ?)"
+  ).bind(orderId, hash, cents, now, captureId, arsCents);
   const licenceStmt = renewHash
     ? env.DB.prepare("UPDATE licences SET expires = MAX(?, expires) + ? WHERE code_hash = ?").bind(now, YEAR, hash)
-    : env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source) VALUES (?, ?, ?, ?)").bind(hash, now + YEAR, now, source);
+    : env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source, code_tail) VALUES (?, ?, ?, ?, ?)").bind(hash, now + YEAR, now, source, codeTail);
   try {
     await env.DB.batch([orderStmt, licenceStmt]);   // orders first: a concurrent claim of the same order aborts both
   } catch {
@@ -257,7 +271,7 @@ async function mpClaim(env, body, now) {
 
   const payment = await mp(env, "/v1/payments/" + paymentId);
   const ref = /^[0-9a-f]{32}$/.test(payment?.external_reference ?? "") ? payment.external_reference : null;
-  const pending = ref && await env.DB.prepare("SELECT renew_hash FROM mp_pending WHERE ref = ?").bind(ref).first();
+  const pending = ref && await env.DB.prepare("SELECT renew_hash, amount FROM mp_pending WHERE ref = ?").bind(ref).first();
   const refusal = mpClaimDecision(payment, { userId: env.MP_USER_ID, minArs: mpLimits(env).min }, pending || null);
   if (refusal) throw new Refusal(refusal, 402);
 
@@ -265,8 +279,9 @@ async function mpClaim(env, body, now) {
     const row = await getLicence(env, pending.renew_hash);
     if (!row || row.revoked) throw new Refusal("revoked", 403);
   }
+  const arsCents = Math.round(Number(payment?.transaction_amount ?? 0) * 100) || Number(pending.amount ?? 0);
   // amount_cents stays 0: it feeds the USD revenue stat and this payment is in pesos.
-  return recordPurchase(env, { orderId, renewHash: pending.renew_hash, cents: 0, captureId: paymentId, source: "mercadopago" }, now);
+  return recordPurchase(env, { orderId, renewHash: pending.renew_hash, cents: 0, arsCents, captureId: paymentId, source: "mercadopago" }, now);
 }
 
 // Refund or chargeback revokes the licence of that payment. A partial refund leaves the payment "approved": revoke by hand.
@@ -380,18 +395,24 @@ async function githubCallback(request, env) {
 const likeEscape = (s) => s.replace(/[\\%_]/g, "\\$&");
 
 async function adminList(env, url) {
-  const q = (url.searchParams.get("q") ?? "").slice(0, 100);
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
   const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "50", 10) || 50, 1), 100);
   const cursor = url.searchParams.get("cursor") ?? "";
   const like = q ? "%" + likeEscape(q) + "%" : "%";
   const prefix = q ? likeEscape(q.toLowerCase()) + "%" : "%";
+  const tailQ = q ? "%" + likeEscape(q.toUpperCase().replace(/[^0-9A-Z]/g, "")) + "%" : "%";
   const rows = (await env.DB.prepare(
-    "SELECT code_hash, expires, created, revoked, source, note FROM licences " +
-    "WHERE (code_hash LIKE ? ESCAPE '\\' OR note LIKE ? ESCAPE '\\') AND code_hash > ? ORDER BY code_hash LIMIT ?"
-  ).bind(prefix, like, cursor, limit + 1).all()).results;
+    "SELECT l.code_hash, l.expires, l.created, l.revoked, l.source, l.note, l.code_tail, " +
+    "COALESCE((SELECT SUM(o.amount_cents) FROM orders o WHERE o.code_hash = l.code_hash), 0) AS paid_usd_cents, " +
+    "COALESCE((SELECT SUM(o.amount_ars_cents) FROM orders o WHERE o.code_hash = l.code_hash), 0) AS paid_ars_cents, " +
+    "COALESCE((SELECT COUNT(*) FROM orders o WHERE o.code_hash = l.code_hash), 0) AS order_count " +
+    "FROM licences l " +
+    "WHERE (l.code_hash LIKE ? ESCAPE '\\' OR COALESCE(l.note, '') LIKE ? ESCAPE '\\' OR UPPER(COALESCE(l.code_tail, '')) LIKE ? ESCAPE '\\') " +
+    "AND l.code_hash > ? ORDER BY l.code_hash LIMIT ?"
+  ).bind(prefix, like, tailQ, cursor, limit + 1).all()).results;
   const page = rows.slice(0, limit);
   const items = [];
-  for (const r of page) items.push({ ...r, devices: await listDevices(env, r.code_hash) });   // <=100 small queries; fine for one admin
+  for (const r of page) items.push({ ...r, devices: await listDevices(env, r.code_hash) });
   return { items, next: rows.length > limit ? page[page.length - 1].code_hash : null };
 }
 
@@ -404,10 +425,21 @@ async function adminMint(env, body, now) {
   const days = daysOf(body);
   const note = body.note == null ? null : String(body.note).slice(0, 200);
   const code = makeCode();
+  const codeTail = code.slice(-4);
   const member_exp = now + days * DAY;
-  await env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source, note) VALUES (?, ?, ?, 'manual', ?)")
-    .bind(await hashCode(env, code), member_exp, now, note).run();
-  return { code, member_exp };
+  await env.DB.prepare("INSERT INTO licences (code_hash, expires, created, source, note, code_tail) VALUES (?, ?, ?, 'manual', ?, ?)")
+    .bind(await hashCode(env, code), member_exp, now, note, codeTail).run();
+  return { code, code_tail: codeTail, member_exp };
+}
+
+async function adminDeleteLicence(env, hash) {
+  const row = await getLicence(env, hash);
+  if (!row) throw new Refusal("unknown", 404);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM devices WHERE code_hash = ?").bind(hash),
+    env.DB.prepare("DELETE FROM licences WHERE code_hash = ?").bind(hash),
+  ]);
+  return { ok: true };
 }
 
 async function adminAction(env, request, hash, action, now) {
@@ -430,6 +462,7 @@ async function adminStats(env, now) {
     revoked: await n("SELECT COUNT(*) n FROM licences WHERE revoked = 1"),
     devices: await n("SELECT COUNT(*) n FROM devices"),
     revenue_cents_30d: await n("SELECT COALESCE(SUM(amount_cents), 0) n FROM orders WHERE created > ?", now - 30 * DAY),
+    revenue_ars_cents_30d: await n("SELECT COALESCE(SUM(amount_ars_cents), 0) n FROM orders WHERE created > ?", now - 30 * DAY),
   };
 }
 
@@ -439,6 +472,8 @@ async function admin(request, env, url, now) {
   if (p === "/admin/stats" && m === "GET") return adminStats(env, now);
   if (p === "/admin/licences" && m === "GET") return adminList(env, url);
   if (p === "/admin/licences" && m === "POST") return adminMint(env, await readJson(request), now);
+  const delLic = /^\/admin\/licences\/([0-9a-f]{64})$/.exec(p);
+  if (delLic && m === "DELETE") return adminDeleteLicence(env, delLic[1]);
   const act = /^\/admin\/licences\/([0-9a-f]{64})\/(extend|revoke|unrevoke)$/.exec(p);
   if (act && m === "POST") return adminAction(env, request, act[1], act[2], now);
   const dev = /^\/admin\/licences\/([0-9a-f]{64})\/devices\/([0-9a-f]{16,64})$/.exec(p);
@@ -446,6 +481,22 @@ async function admin(request, env, url, now) {
     await env.DB.prepare("DELETE FROM devices WHERE code_hash = ? AND device = ?").bind(dev[1], dev[2]).run();
     return { ok: true };
   }
+  // Community moderation endpoints
+  if (p === "/admin/community/stats" && m === "GET") return adminCommunityStats(env, now);
+  if (p === "/admin/community/reports" && m === "GET") return adminCommunityReports(env, url);
+  const delRep = /^\/admin\/community\/reports\/([0-9a-f-]{10,64})$/.exec(p);
+  if (delRep && m === "DELETE") {
+    const out = await adminDeleteReport(env, delRep[1], now);
+    await purgeCommunityEdgeCache(url, out.appId ?? "");
+    return out;
+  }
+  const issState = /^\/admin\/community\/issues\/(\d+)\/state$/.exec(p);
+  if (issState && m === "POST") {
+    const out = await adminSetIssueState(env, Number(issState[1]), await readJson(request));
+    await purgeCommunityEdgeCache(url, out.appId ?? "");
+    return out;
+  }
+  if (p === "/admin/community/cooldowns" && m === "DELETE") return adminClearCooldowns(env);
   throw new Refusal("not_found", 404);
 }
 
