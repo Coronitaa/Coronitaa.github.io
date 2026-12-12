@@ -331,3 +331,74 @@ test("validateReportPayload and POST /community/report validate fields and handl
   const dupJson = await dupRes.json();
   assert.equal(dupJson.error, "recent_game_report");
 });
+
+import { parseSimpleMime, handleInboundEmail } from "../src/email-bridge.js";
+
+test("parseSimpleMime & handleInboundEmail parse Gmail multipart reply with RFC-2047 subject and attachment", async () => {
+  const raw = [
+    "From: Valen <thevalen96@gmail.com>",
+    "To: issues@coronas.studio",
+    "Subject: =?UTF-8?Q?Re:_[ReFix_#58]_Big_Walk_-_Reporte_recibido?=",
+    'Content-Type: multipart/mixed; boundary="b1"',
+    "",
+    "--b1",
+    'Content-Type: multipart/alternative; boundary="b2"',
+    "",
+    "--b2",
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "Probando respuesta con acent=C3=B3!",
+    "",
+    "El s=C3=A1b, 12 dic 2026 escribi=C3=B3:",
+    "> texto citado anterior",
+    "--b2--",
+    "--b1",
+    'Content-Type: text/plain; name="ReFix.log"',
+    'Content-Disposition: attachment; filename="ReFix.log"',
+    "",
+    "[INFO] boot ok",
+    "--b1--",
+  ].join("\r\n");
+
+  const parsed = parseSimpleMime(raw);
+  assert.equal(parsed.text, "Probando respuesta con acentó!");
+  assert.equal(parsed.attachments.length, 1);
+  assert.equal(parsed.attachments[0].filename, "ReFix.log");
+
+  let postedBody = null;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.ok(String(url).includes("/repos/Coronitaa/ReFix/issues/58/comments"));
+    postedBody = JSON.parse(init.body).body;
+    return new Response(JSON.stringify({ id: 1 }), { status: 201 });
+  };
+  try {
+    const db = {
+      prepare() {
+        return {
+          bind() {
+            return {
+              async first() {
+                return { app_id: 1478500, game_name: "Big Walk", contact_email: "thevalen96@gmail.com" };
+              },
+            };
+          },
+        };
+      },
+    };
+    const headers = new Headers({
+      from: "Valen <thevalen96@gmail.com>",
+      subject: "=?UTF-8?Q?Re:_[ReFix_#58]_Big_Walk_-_Reporte_recibido?=",
+    });
+    const out = await handleInboundEmail(
+      { to: "issues@coronas.studio", from: "srs-bounce@gmail.com", headers, raw: new Response(raw).body },
+      { DB: db, ADMIN_LOGIN: "Coronitaa", GITHUB_ISSUES_TOKEN: "ghp_test" }
+    );
+    assert.equal(out.ok, true);
+    assert.ok(postedBody.includes("Probando respuesta con acentó!"));
+    assert.ok(postedBody.includes("Attachment: ReFix.log"));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

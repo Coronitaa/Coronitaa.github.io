@@ -701,6 +701,7 @@ export function initReportForm({
     return {
       appId: selectedGame?.appId || 0,
       gameName: selectedGame?.name || "",
+      lang: (document.documentElement.lang || "en").toLowerCase().startsWith("es") ? "es" : "en",
       presetId,
       presetName,
       source,

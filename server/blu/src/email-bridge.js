@@ -158,9 +158,17 @@ function markdownToEmailHtml(md) {
   return out.join("\n");
 }
 
-function wrapEmailLayout({ accent = "#1f43ff", eyebrow, title, introHtml, bodyHtml, ctaLabel, ctaUrl }) {
+function wrapEmailLayout({ accent = "#1f43ff", lang = "en", eyebrow, title, introHtml, bodyHtml, ctaLabel, ctaUrl }) {
+  const isEs = lang === "es";
+  const footerLine1 = isEs
+    ? `<strong style="color:#ffffff;">Corøna's Studios</strong> · Comunidad de ReFix y BlueStar`
+    : `<strong style="color:#ffffff;">Corøna's Studios</strong> · ReFix &amp; BlueStar Community`;
+  const footerLine2 = isEs
+    ? `Podés responder directamente a este correo (<span style="color:#d4ff3f;">issues@coronas.studio</span>) para agregar comentarios, logs o capturas al issue.`
+    : `You can reply directly to this email (<span style="color:#d4ff3f;">issues@coronas.studio</span>) to add comments, logs, or screenshots to the issue.`;
+  const defaultCta = isEs ? "Ver issue en GitHub" : "View issue on GitHub";
   return `<!doctype html>
-<html lang="es">
+<html lang="${isEs ? "es" : "en"}">
 <body style="margin:0;padding:0;background:#f2f3ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0a0c12;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f3ef;padding:28px 16px;">
     <tr>
@@ -175,14 +183,14 @@ function wrapEmailLayout({ accent = "#1f43ff", eyebrow, title, introHtml, bodyHt
           <tr>
             <td style="padding:22px 28px;">
               ${introHtml}
-              ${ctaUrl ? `<div style="margin:20px 0 24px;"><a href="${escHtml(ctaUrl)}" style="display:inline-block;padding:12px 20px;background:${accent};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border:2px solid #0a0c12;border-radius:2px;">${escHtml(ctaLabel || "Ver issue en GitHub")}</a></div>` : ""}
+              ${ctaUrl ? `<div style="margin:20px 0 24px;"><a href="${escHtml(ctaUrl)}" style="display:inline-block;padding:12px 20px;background:${accent};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border:2px solid #0a0c12;border-radius:2px;">${escHtml(ctaLabel || defaultCta)}</a></div>` : ""}
               ${bodyHtml || ""}
             </td>
           </tr>
           <tr>
             <td style="padding:16px 28px;background:#0a0c12;color:#d6dae3;font-size:12px;line-height:1.5;">
-              <strong style="color:#ffffff;">Corøna's Studios</strong> · Comunidad de ReFix y BlueStar<br>
-              Podés responder directamente a este correo (<span style="color:#d4ff3f;">issues@coronas.studio</span>) para agregar comentarios, logs o capturas al issue.
+              ${footerLine1}<br>
+              ${footerLine2}
             </td>
           </tr>
         </table>
@@ -220,28 +228,29 @@ export async function sendEmail(env, { to, subject, text, html, replyTo, inReply
   return { sent: res.ok, status: res.status };
 }
 
-export async function sendIssueCreatedEmail(env, { to, repo, issueNumber, issueUrl, gameName, issueBody }) {
+export async function sendIssueCreatedEmail(env, { to, repo, issueNumber, issueUrl, gameName, issueBody, lang = "en" }) {
   if (!to || !env.RESEND_API_KEY) return;
+  const isEs = lang === "es";
   const accent = repo === "BlueStar" ? "#006f68" : "#1f43ff";
-  const subject = `[${repo} #${issueNumber}] ${gameName} - Reporte recibido`;
+  const subject = isEs
+    ? `[${repo} #${issueNumber}] ${gameName} - Reporte recibido`
+    : `[${repo} #${issueNumber}] ${gameName} - Report received`;
   const tid = threadMessageId(repo, issueNumber);
   const html = wrapEmailLayout({
     accent,
+    lang: isEs ? "es" : "en",
     eyebrow: `${repo} · Issue #${issueNumber}`,
-    title: `Recibimos tu reporte sobre ${gameName}`,
-    introHtml: `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#2b303a;">Hola, gracias por tomarte el tiempo de reportar este problema. Ya creamos el issue <strong>#${issueNumber}</strong> en <strong>${escHtml(repo)}</strong> para darle seguimiento.</p><p style="margin:0;font-size:14px;line-height:1.55;color:#4b505c;">Te avisaremos por este mismo hilo cuando un desarrollador responda, cambie el estado del issue o se vincule un commit. Si querés sumar más datos o archivos, simplemente respondé este correo.</p>`,
-    ctaLabel: `Ver issue #${issueNumber} en GitHub`,
+    title: isEs ? `Recibimos tu reporte sobre ${gameName}` : `We received your report for ${gameName}`,
+    introHtml: isEs
+      ? `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#2b303a;">Hola, gracias por tomarte el tiempo de reportar este problema. Ya creamos el issue <strong>#${issueNumber}</strong> en <strong>${escHtml(repo)}</strong> para darle seguimiento.</p><p style="margin:0;font-size:14px;line-height:1.55;color:#4b505c;">Te avisaremos por este mismo hilo cuando un desarrollador responda, cambie el estado del issue o se vincule un commit. Si querés sumar más datos o archivos, simplemente respondé este correo.</p>`
+      : `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#2b303a;">Hi, thank you for taking the time to report this issue. We created issue <strong>#${issueNumber}</strong> on <strong>${escHtml(repo)}</strong> to track it.</p><p style="margin:0;font-size:14px;line-height:1.55;color:#4b505c;">We will notify you in this thread when a developer replies, the issue status changes, or a commit references it. To add more details, logs, or screenshots, simply reply to this email.</p>`,
+    ctaLabel: isEs ? `Ver issue #${issueNumber} en GitHub` : `View issue #${issueNumber} on GitHub`,
     ctaUrl: issueUrl,
     bodyHtml: `<div style="border-top:2px solid #0a0c12;padding-top:18px;margin-top:8px;">${markdownToEmailHtml(issueBody)}</div>`,
   });
-  const text = [
-    `Hola,`,
-    ``,
-    `Gracias por enviar tu reporte sobre ${gameName}. Creamos el issue #${issueNumber} en ${repo} para darle seguimiento:`,
-    `${issueUrl}`,
-    ``,
-    `Te avisaremos por este mismo correo cuando haya novedades. Podés responder directamente a este mensaje para agregar información o adjuntos.`,
-  ].join("\n");
+  const text = isEs
+    ? `Hola,\n\nGracias por enviar tu reporte sobre ${gameName}. Creamos el issue #${issueNumber} en ${repo}:\n${issueUrl}\n\nTe avisaremos por este mismo correo cuando haya novedades. Podés responder directamente a este mensaje para agregar información o adjuntos.`
+    : `Hi,\n\nThank you for submitting your report for ${gameName}. We created issue #${issueNumber} on ${repo}:\n${issueUrl}\n\nWe will notify you in this thread when there are updates. You can reply directly to this email to add details or attachments.`;
 
   await sendEmail(env, {
     to,
@@ -397,9 +406,47 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
 // ---- Inbound Email -> GitHub Issue Comment (with text & attachment extraction) ----
 
 function decodeQuotedPrintable(str) {
-  return str
-    .replace(/=\r?\n/g, "")
-    .replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  const unfolded = str.replace(/=\r?\n/g, "");
+  const bytes = [];
+  for (let i = 0; i < unfolded.length; i++) {
+    if (unfolded[i] === "=" && /^[0-9A-F]{2}$/i.test(unfolded.slice(i + 1, i + 3))) {
+      bytes.push(parseInt(unfolded.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(unfolded.charCodeAt(i) & 0xff);
+    }
+  }
+  return dec.decode(new Uint8Array(bytes));
+}
+
+function decodeRfc2047(str) {
+  return String(str ?? "").replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, _cs, encType, data) => {
+    if (encType.toUpperCase() === "B") return decodeBase64Text(data);
+    return decodeQuotedPrintable(data.replace(/_/g, " "));
+  });
+}
+
+function extractBareEmail(headerVal) {
+  const s = String(headerVal ?? "").trim();
+  const angle = /<([^<>\s]+@[^<>\s]+)>/.exec(s);
+  if (angle) return angle[1].toLowerCase();
+  const plain = /([^\s<>"]+@[^\s<>"]+)/.exec(s);
+  return plain ? plain[1].toLowerCase() : "";
+}
+
+function htmlToPlainText(html) {
+  return String(html ?? "")
+    .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, "")
+    .replace(/<div class="gmail_quote"[\s\S]*$/i, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|tr)>/gi, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .trim();
 }
 
 function decodeBase64Text(str) {
@@ -440,6 +487,7 @@ export function parseSimpleMime(rawEmail) {
   const boundary = boundaryMatch[1];
   const parts = body.split("--" + boundary).slice(1);
   let plainText = "";
+  let htmlText = "";
   const attachments = [];
 
   for (const part of parts) {
@@ -461,7 +509,7 @@ export function parseSimpleMime(rawEmail) {
     }
 
     if (nameMatch || /attachment/i.test(disp)) {
-      const filename = (nameMatch?.[1] || "attachment").replace(/[<>\r\n]/g, "").slice(0, 120);
+      const filename = decodeRfc2047(nameMatch?.[1] || "attachment").replace(/[<>\r\n]/g, "").slice(0, 120);
       const isText = /\.(log|txt|ini|cfg|json|csv|md)$/i.test(filename) || ct.startsWith("text/");
       if (isText) {
         const content = te === "base64" ? decodeBase64Text(pBody) : te === "quoted-printable" ? decodeQuotedPrintable(pBody) : pBody;
@@ -472,16 +520,21 @@ export function parseSimpleMime(rawEmail) {
     } else if (ct === "text/plain" && !plainText) {
       const decoded = te === "base64" ? decodeBase64Text(pBody) : te === "quoted-printable" ? decodeQuotedPrintable(pBody) : pBody;
       plainText = stripQuotedReply(decoded);
+    } else if (ct === "text/html" && !htmlText) {
+      const decoded = te === "base64" ? decodeBase64Text(pBody) : te === "quoted-printable" ? decodeQuotedPrintable(pBody) : pBody;
+      htmlText = stripQuotedReply(htmlToPlainText(decoded));
     }
   }
 
-  return { text: plainText, attachments };
+  return { text: plainText || htmlText, attachments };
 }
 
 export async function handleInboundEmail(message, env) {
-  const toAddr = String(message.to ?? "").toLowerCase();
-  const fromAddr = String(message.from ?? "").toLowerCase().trim();
-  const subject = String(message.headers?.get("subject") ?? "");
+  const toAddr = extractBareEmail(message.to || message.headers?.get("to"));
+  const fromCandidates = new Set(
+    [extractBareEmail(message.from), extractBareEmail(message.headers?.get("from")), extractBareEmail(message.headers?.get("reply-to"))].filter(Boolean)
+  );
+  const subject = decodeRfc2047(message.headers?.get("subject") ?? "");
 
   let repo = null;
   let issueNumber = null;
@@ -504,34 +557,35 @@ export async function handleInboundEmail(message, env) {
     }
   }
 
-  if (!repo || !issueNumber) return;
+  if (!repo || !issueNumber) return { ok: false, reason: "no_issue_match" };
 
   // Verify either valid HMAC reply address OR sender matches stored reporter email in D1.
   const info = await lookupReporterEmail(env, repo, issueNumber);
-  const senderMatches = Boolean(info?.contact_email && info.contact_email.toLowerCase().trim() === fromAddr);
-  if (!sigValid && !senderMatches) return;
+  const storedEmail = info?.contact_email ? info.contact_email.toLowerCase().trim() : "";
+  const senderMatches = Boolean(storedEmail && fromCandidates.has(storedEmail));
+  if (!sigValid && !senderMatches) return { ok: false, reason: "sender_mismatch" };
 
   const rawText = await new Response(message.raw).text();
   const { text, attachments } = parseSimpleMime(rawText);
-  if (!text && !attachments.length) return;
+  if (!text && !attachments.length) return { ok: false, reason: "empty_body" };
 
-  const lines = [BRIDGE_MARKER, "**Respuesta del usuario por correo electrónico:**", ""];
+  const lines = [BRIDGE_MARKER, "**Reply from reporter via email:**", ""];
   if (text) lines.push(text.slice(0, 8000), "");
 
   for (const att of attachments.slice(0, 5)) {
     if (att.isText && att.content) {
       const safe = att.content.replace(/```/g, "` ` `");
-      lines.push(`<details>\n<summary>Adjunto: ${att.filename}</summary>\n\n\`\`\`text\n${safe}\n\`\`\`\n\n</details>`, "");
+      lines.push(`<details>\n<summary>Attachment: ${att.filename}</summary>\n\n\`\`\`text\n${safe}\n\`\`\`\n\n</details>`, "");
     } else {
       const kb = Math.max(1, Math.round((att.sizeEstimate || 0) / 1024));
-      lines.push(`> Adjunto recibido por correo: \`${att.filename}\` (${att.contentType || "archivo"}, ~${kb} KB).`, "");
+      lines.push(`> Email attachment received: \`${att.filename}\` (${att.contentType || "file"}, ~${kb} KB).`, "");
     }
   }
 
   const token = await getGitHubToken(env);
-  if (!token) return;
+  if (!token) return { ok: false, reason: "no_token" };
   const owner = env.ADMIN_LOGIN || "Coronitaa";
-  await fetch(`https://api.github.com/repos/${owner}/${repo}/issues/${issueNumber}/comments`, {
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}/issues/${issueNumber}/comments`, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
@@ -542,4 +596,5 @@ export async function handleInboundEmail(message, env) {
     },
     body: JSON.stringify({ body: lines.join("\n").trim() }),
   });
+  return { ok: res.ok, status: res.status };
 }

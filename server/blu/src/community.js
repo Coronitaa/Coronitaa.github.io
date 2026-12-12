@@ -693,9 +693,12 @@ export function validateReportPayload(body) {
     ? null
     : (String(body.preset_name ?? body.presetName).trim().slice(0, 160) || null);
 
+  const lang = String(body.lang ?? "").toLowerCase().startsWith("es") ? "es" : "en";
+
   return {
     app_id,
     game_name,
+    lang,
     source,
     platform,
     emulator,
@@ -1051,6 +1054,7 @@ export async function communityReport(env, body, now, clientIp = null) {
         issueUrl: refixIssue.url,
         gameName: data.game_name,
         issueBody: refixMd,
+        lang: data.lang,
       });
     }
     if (bluestarIssue && bluestarMd) {
@@ -1061,6 +1065,7 @@ export async function communityReport(env, body, now, clientIp = null) {
         issueUrl: bluestarIssue.url,
         gameName: data.game_name,
         issueBody: bluestarMd,
+        lang: data.lang,
       });
     }
   }
