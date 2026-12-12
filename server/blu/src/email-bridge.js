@@ -31,7 +31,7 @@ export async function getGitHubToken(env) {
     try {
       const now = Math.floor(Date.now() / 1000);
       const header = b64url(enc.encode(JSON.stringify({ alg: "RS256", typ: "JWT" })));
-      const payload = b64url(enc.encode(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID) })));
+      const payload = b64url(enc.encode(JSON.stringify({ iat: now - 60, exp: now + 540, iss: String(env.GITHUB_APP_ID).trim() })));
       const signingInput = `${header}.${payload}`;
       const key = await crypto.subtle.importKey(
         "pkcs8",
@@ -43,7 +43,7 @@ export async function getGitHubToken(env) {
       const sig = new Uint8Array(await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, enc.encode(signingInput)));
       const jwt = `${signingInput}.${b64url(sig)}`;
       const res = await fetch(
-        `https://api.github.com/app/installations/${env.GITHUB_APP_INSTALLATION_ID}/access_tokens`,
+        `https://api.github.com/app/installations/${String(env.GITHUB_APP_INSTALLATION_ID).trim()}/access_tokens`,
         {
           method: "POST",
           headers: {
@@ -65,7 +65,8 @@ export async function getGitHubToken(env) {
       // Fall back to PAT if GitHub App signing fails.
     }
   }
-  return env.GITHUB_ISSUES_TOKEN || null;
+  const pat = typeof env.GITHUB_ISSUES_TOKEN === "string" ? env.GITHUB_ISSUES_TOKEN.trim() : "";
+  return pat || null;
 }
 
 // ---- Signed Reply-To addressing: issues+<repo>-<number>-<sig>@coronas.studio ----
@@ -89,19 +90,20 @@ export function threadMessageId(repo, issueNumber) {
 // ---- Outbound Email via Resend ----
 
 export async function sendEmail(env, { to, subject, text, replyTo, inReplyTo, references }) {
-  if (!env.RESEND_API_KEY || !to) return { sent: false, reason: "unconfigured" };
+  const apiKey = typeof env.RESEND_API_KEY === "string" ? env.RESEND_API_KEY.trim() : "";
+  if (!apiKey || !to) return { sent: false, reason: "unconfigured" };
   const headers = {};
   if (inReplyTo) headers["In-Reply-To"] = inReplyTo;
   if (references) headers["References"] = references;
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
       from: FROM_ADDR,
-      to: [to],
+      to: [String(to).trim()],
       reply_to: replyTo || "issues@coronas.studio",
       subject,
       text,
