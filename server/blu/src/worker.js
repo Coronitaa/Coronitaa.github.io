@@ -2,6 +2,8 @@
 // Privacy: no accounts, no cookies except the short OAuth state, no logs. The database keeps only HMAC(code),
 // device tags and dates.
 
+import { communityGame, communityReport, communitySummary, MAX_REPORT_BODY } from "./community.js";
+
 export const DAY = 86400;
 export const YEAR = 365 * DAY;
 export const TOKEN_TTL = 7 * DAY;
@@ -480,17 +482,60 @@ async function paypalWebhook(request, env) {
 
 // ---- HTTP ----
 
-async function readJson(request) {
+async function readJson(request, maxBody = MAX_BODY) {
   const raw = await request.text();
-  if (raw.length > MAX_BODY) throw new Refusal("bad_request", 413);
+  if (raw.length > maxBody) throw new Refusal("bad_request", 413);
   if (!raw) return {};
   try { return JSON.parse(raw) ?? {}; } catch { throw new Refusal("bad_request"); }
 }
 
 const PUBLIC = { "/order": createOrder, "/claim": claim, "/mp/preference": mpPreference, "/mp/claim": mpClaim, "/activate": activate, "/status": status };
+const ALLOWED_ORIGINS = new Set(["https://coronas.studio", "https://www.coronas.studio"]);
 
 export function corsOrigin(origin, env) {
-  return origin && (origin === env.SITE || /^http:\/\/localhost(:\d+)?$/.test(origin)) ? origin : null;
+  if (!origin) return null;
+  if (origin === env?.SITE || ALLOWED_ORIGINS.has(origin)) return origin;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
+  return null;
+}
+
+const COMMUNITY_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
+
+async function cachedCommunityGet(request, url, headers, compute) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKey = cache ? new Request(url.origin + url.pathname, { method: "GET" }) : null;
+  if (cache && cacheKey) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const cloned = new Response(hit.body, hit);
+      if (headers["Access-Control-Allow-Origin"]) {
+        cloned.headers.set("Access-Control-Allow-Origin", headers["Access-Control-Allow-Origin"]);
+        cloned.headers.set("Vary", "Origin");
+      }
+      return cloned;
+    }
+  }
+  const data = await compute();
+  const body = JSON.stringify(data);
+  const resHeaders = { ...headers, "Cache-Control": COMMUNITY_CACHE_CONTROL };
+  const res = new Response(body, { status: 200, headers: resHeaders });
+  if (cache && cacheKey) {
+    const toStore = new Response(body, {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": COMMUNITY_CACHE_CONTROL },
+    });
+    await cache.put(cacheKey, toStore).catch(() => {});
+  }
+  return res;
+}
+
+async function purgeCommunityEdgeCache(url, appId) {
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  if (!cache) return;
+  await Promise.all([
+    cache.delete(new Request(url.origin + "/community/summary", { method: "GET" })).catch(() => {}),
+    cache.delete(new Request(url.origin + `/community/game/${appId}`, { method: "GET" })).catch(() => {}),
+  ]);
 }
 
 export default {
@@ -509,13 +554,30 @@ export default {
       if (url.pathname === "/paypal/webhook" && request.method === "POST") return reply(await paypalWebhook(request, env));
       if (url.pathname === "/mp/webhook" && request.method === "POST") return reply(await mpWebhook(request, env, url));
       if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now));
+      if (url.pathname === "/community/summary" && request.method === "GET") {
+        return await cachedCommunityGet(request, url, headers, () => communitySummary(env, now));
+      }
+      const commGame = /^\/community\/game\/([^/]+)$/.exec(url.pathname);
+      if (commGame && request.method === "GET") {
+        return await cachedCommunityGet(request, url, headers, () => communityGame(env, commGame[1]));
+      }
+      if (url.pathname === "/community/report" && request.method === "POST") {
+        const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const limit = await env.RATE_LIMIT?.limit({ key: clientIp });
+        if (limit && !limit.success) throw new Refusal("rate_limited", 429);
+        const result = await communityReport(env, await readJson(request, MAX_REPORT_BODY), now, clientIp);
+        await purgeCommunityEdgeCache(url, result.appId ?? "");
+        return reply(result);
+      }
       const route = PUBLIC[url.pathname];
       if (!route || request.method !== "POST") return reply({ error: "not_found" }, 404);
       const limit = await env.RATE_LIMIT?.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown" });
       if (limit && !limit.success) throw new Refusal("rate_limited", 429);
       return reply(await route(env, await readJson(request), now, url));
     } catch (e) {
-      return e instanceof Refusal ? reply({ error: e.error }, e.status) : reply({ error: "server" }, 500);
+      return e instanceof Refusal || (e && typeof e.status === "number" && typeof e.error === "string")
+        ? reply({ error: e.error }, e.status)
+        : reply({ error: "server" }, 500);
     }
   },
 };

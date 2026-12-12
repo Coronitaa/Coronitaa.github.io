@@ -3,11 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Community: mod gallery and resources, coming soon</title>
-<meta name="description" content="A gallery of community mods and a shelf of resources for ReFix and BlueStar are planned. Community packs are third-party material: read the mods policy.">
+<title>Community: compatibility reports, mod gallery and resources</title>
+<meta name="description" content="Player compatibility reports for ReFix and BlueStar across Steam games, plus upcoming community mods and resources.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%231f43ff'/%3E%3C/svg%3E">
 <link rel="preload" href="../assets/fonts/archivo-var.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="../style.css">
+<link rel="stylesheet" href="community.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -36,44 +37,519 @@
 </header>
 
 <main id="main">
-  <div class="wrap">
-    <div class="page-head">
-      <h1>Community</h1>
-      <p class="lede">Coming soon. This is where mods and packs made by players will live, next to the resources that help you make your own.</p>
-    </div>
-
-    <div class="slots">
-      <section class="slot" aria-labelledby="gallery-title">
-        <div>
-          <h2 id="gallery-title">Mod gallery</h2>
-          <p>Mods, style packs and sound packs from the community, each with its author, what it changes and whether it carries a ReFix signature. There is nothing to browse yet.</p>
+  <!-- 01. Community Compatibility Hero -->
+  <section class="hero comm-hero on-dark" aria-labelledby="comm-hero-title">
+    <div class="wrap">
+      <span class="sec-no">01 / Compatibility</span>
+      <h1 id="comm-hero-title">Community Compatibility</h1>
+      <div class="comm-hero-grid">
+        <div class="comm-hero-copy">
+          <p class="hero-lead">Players test and rate how games run with ReFix and BlueStar. Search any Steam title, inspect version-weighted scores, or submit your own test.</p>
+          <p class="hero-note" id="hero-stats" aria-live="polite">Loading game index and community reports...</p>
         </div>
-        <span class="tag">Coming soon</span>
-      </section>
-      <section class="slot" aria-labelledby="resources-title">
-        <div>
-          <h2 id="resources-title">Resources</h2>
-          <p>Guides and references for making packs. Until then, the <a href="../docs/#mods">mods section of the docs</a> covers what exists today.</p>
+        <div class="comm-hero-panel">
+          <form class="comm-hero-search" id="hero-search-form" role="search">
+            <label for="hero-search-input">Find a game by title or Steam AppID</label>
+            <div class="comm-hero-search-row">
+              <input type="search" id="hero-search-input" name="q" autocomplete="off" placeholder="Half-Life 2, Counter-Strike, 220...">
+              <button type="submit" class="btn btn--ghost">Search</button>
+            </div>
+          </form>
+          <div class="comm-hero-cta">
+            <button type="button" class="btn" id="open-report-hero">Submit a report</button>
+            <a class="btn btn--ghost" href="#catalog">Browse catalog</a>
+          </div>
         </div>
-        <span class="tag">Coming soon</span>
-      </section>
+      </div>
     </div>
+  </section>
 
-    <div class="prose legal">
-      <section id="policy">
-        <h2>Before you install a community pack</h2>
-        <p>These points come from the <a href="https://github.com/Coronitaa/ReFix/blob/main/MODS_POLICY.md">mods policy</a>, which is the text that applies.</p>
-        <ul>
-          <li>Community mods, style packs, sound packs and any other pack made by someone else are third-party material. They are not part of ReFix, and the ReFix authors do not write, review line by line or maintain them.</li>
-          <li>You install them at your own risk. ReFix is not responsible for what they contain or for what they do to your game, your saves or your account.</li>
-          <li>A ReFix signature means only that automated checks found the pack to be data-only and safe to load, with no executable code. It is not an endorsement, and it does not clear the pack's content for distribution, its licence, or any copyrighted or DRM-protected material in it.</li>
-          <li>Authors confirm they own the rights to everything they upload, and that it does not include or promote ways to bypass purchases, licences or anti-cheat. Packs that break the rules can be removed and their signature revoked without notice.</li>
-        </ul>
-        <p>Applying community packs in the overlay is part of <a href="../blu/">BLU</a>.</p>
-      </section>
+  <!-- 02. Recently Fixed band -->
+  <section class="section band-ink on-dark comm-fixed" aria-labelledby="fixed-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="sec-no">02 / Recently fixed</span>
+          <h2 id="fixed-title">Working on newer ReFix builds</h2>
+        </div>
+        <p class="lede">Games that previously failed on older ReFix versions and now pass compatibility tests on a recent release.</p>
+      </div>
+      <div id="recently-fixed-region" class="comm-fixed-region" aria-live="polite">
+        <div class="comm-state comm-state--dark">
+          <p>Loading recently fixed games...</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03. Explore & Curated Catalog -->
+  <section class="section comm-catalog" id="catalog" aria-labelledby="catalog-title">
+    <div class="wrap">
+      <div class="section-head">
+        <div>
+          <span class="sec-no">03 / Game catalog</span>
+          <h2 id="catalog-title">Explore compatibility</h2>
+        </div>
+        <p class="lede">Search the Steam title index alongside BlueStar curated presets and community reports. Reported and curated games appear first.</p>
+      </div>
+
+      <div class="comm-toolbar" role="region" aria-label="Catalog filters">
+        <div class="comm-toolbar-top">
+          <div class="comm-field comm-field--search">
+            <label for="catalog-search">Search games or AppID</label>
+            <div class="comm-input-wrap">
+              <input type="search" id="catalog-search" autocomplete="off" placeholder="Search by name or AppID...">
+              <button type="button" class="comm-clear-btn" id="catalog-search-clear" hidden aria-label="Clear search">Clear</button>
+            </div>
+          </div>
+
+          <div class="comm-field comm-field--sort">
+            <label for="catalog-sort">Sort by</label>
+            <select id="catalog-sort">
+              <option value="priority">Community priority</option>
+              <option value="score">Highest ReFix score</option>
+              <option value="reports">Most reported</option>
+              <option value="fixed">Recently fixed</option>
+              <option value="az">A to Z</option>
+            </select>
+          </div>
+
+          <div class="comm-field comm-field--quick">
+            <span class="comm-field-label" id="quick-filter-label">Quick filter</span>
+            <button type="button" class="comm-pill comm-pill--toggle" id="popular-toggle" aria-pressed="false" aria-describedby="quick-filter-label">Popular / Most reported</button>
+          </div>
+        </div>
+
+        <div class="comm-pills" role="group" aria-label="Filter by compatibility status">
+          <button type="button" class="comm-pill" data-status="all" aria-pressed="true">All</button>
+          <button type="button" class="comm-pill" data-status="verified" aria-pressed="false">Verified</button>
+          <button type="button" class="comm-pill" data-status="mixed" aria-pressed="false">With issues</button>
+          <button type="button" class="comm-pill" data-status="broken" aria-pressed="false">Broken</button>
+          <button type="button" class="comm-pill" data-status="curated" aria-pressed="false">BlueStar curated</button>
+        </div>
+      </div>
+
+      <div id="worker-error" class="note note--warn comm-banner" hidden role="status">
+        <div>
+          <b>Community server unavailable.</b>
+          <span>Could not load live community reports right now. You can still browse the game catalog, or submit a report using the direct GitHub issue fallback.</span>
+        </div>
+        <button type="button" class="btn btn--ghost" id="retry-worker-btn">Retry</button>
+      </div>
+
+      <div class="comm-results-bar">
+        <p id="catalog-status" class="comm-results-count" aria-live="polite">Loading catalog...</p>
+        <button type="button" class="btn btn--blue" id="open-report-toolbar">Submit a report</button>
+      </div>
+
+      <div id="catalog-grid" class="comm-grid" aria-live="polite">
+        <div class="comm-card comm-card--skeleton" aria-hidden="true"></div>
+        <div class="comm-card comm-card--skeleton" aria-hidden="true"></div>
+        <div class="comm-card comm-card--skeleton" aria-hidden="true"></div>
+        <div class="comm-card comm-card--skeleton" aria-hidden="true"></div>
+      </div>
+
+      <div class="comm-pager" id="catalog-pager" hidden>
+        <button type="button" class="btn btn--ghost" id="load-more-btn">Load more games</button>
+        <p id="pager-info" class="comm-pager-info"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 04. Mod gallery, Resources & Policy -->
+  <section class="section section--tint comm-extras" aria-labelledby="extras-title">
+    <div class="wrap">
+      <span class="sec-no">04 / Packs &amp; policy</span>
+      <h2 id="extras-title" class="h2-gap">Mods, resources and rules</h2>
+
+      <div class="slots">
+        <section class="slot" aria-labelledby="gallery-title">
+          <div>
+            <h2 id="gallery-title">Mod gallery</h2>
+            <p>Mods, style packs and sound packs from the community, each with its author, what it changes and whether it carries a ReFix signature. There is nothing to browse yet.</p>
+          </div>
+          <span class="tag">Coming soon</span>
+        </section>
+        <section class="slot" aria-labelledby="resources-title">
+          <div>
+            <h2 id="resources-title">Resources</h2>
+            <p>Guides and references for making packs. Until then, the <a href="../docs/#mods">mods section of the docs</a> covers what exists today.</p>
+          </div>
+          <span class="tag">Coming soon</span>
+        </section>
+      </div>
+
+      <div class="prose legal">
+        <section id="policy">
+          <h2>Before you install a community pack</h2>
+          <p>These points come from the <a href="https://github.com/Coronitaa/ReFix/blob/main/MODS_POLICY.md">mods policy</a>, which is the text that applies.</p>
+          <ul>
+            <li>Community mods, style packs, sound packs and any other pack made by someone else are third-party material. They are not part of ReFix, and the ReFix authors do not write, review line by line or maintain them.</li>
+            <li>You install them at your own risk. ReFix is not responsible for what they contain or for what they do to your game, your saves or your account.</li>
+            <li>A ReFix signature means only that automated checks found the pack to be data-only and safe to load, with no executable code. It is not an endorsement, and it does not clear the pack's content for distribution, its licence, or any copyrighted or DRM-protected material in it.</li>
+            <li>Authors confirm they own the rights to everything they upload, and that it does not include or promote ways to bypass purchases, licences or anti-cheat. Packs that break the rules can be removed and their signature revoked without notice.</li>
+          </ul>
+          <p>Applying community packs in the overlay is part of <a href="../blu/">BLU</a>.</p>
+        </section>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Game Detail & Score Breakdown Modal -->
+<dialog id="game-modal" class="comm-dialog comm-dialog--detail" aria-labelledby="detail-title">
+  <div class="comm-dialog-shell">
+    <div class="comm-dialog-head">
+      <div>
+        <span class="comm-dialog-kicker" id="detail-appid">AppID</span>
+        <h2 id="detail-title">Game details</h2>
+      </div>
+      <button type="button" class="comm-close-btn" data-close-dialog aria-label="Close dialog">Close</button>
+    </div>
+    <div class="comm-dialog-body" id="detail-body">
+      <p>Loading game details...</p>
     </div>
   </div>
-</main>
+</dialog>
+
+<!-- Guided Report Submission Modal -->
+<dialog id="report-modal" class="comm-dialog comm-dialog--report" aria-labelledby="report-modal-title">
+  <div class="comm-dialog-shell">
+    <div class="comm-dialog-head">
+      <div>
+        <span class="comm-dialog-kicker">Community Report</span>
+        <h2 id="report-modal-title">Submit a compatibility report</h2>
+      </div>
+      <button type="button" class="comm-close-btn" data-close-dialog aria-label="Close dialog">Close</button>
+    </div>
+    <div class="comm-dialog-body" id="report-modal-body">
+      <form id="report-form" novalidate>
+        <!-- Step 1: Game -->
+        <fieldset class="rf-step" id="rf-step-game">
+          <legend><span class="rf-step-no">01</span> Game <span class="rf-req">Required</span></legend>
+          <div class="rf-game-selected" id="rf-game-selected" hidden>
+            <img id="rf-game-thumb" src="" alt="" width="120" height="56">
+            <div>
+              <strong id="rf-game-name"></strong>
+              <span class="rf-mono" id="rf-game-appid-label"></span>
+            </div>
+            <button type="button" class="btn btn--ghost rf-btn-sm" id="rf-change-game">Change game</button>
+          </div>
+          <div class="rf-game-picker" id="rf-game-picker">
+            <label for="rf-game-search">Search game by title or Steam AppID</label>
+            <input type="search" id="rf-game-search" autocomplete="off" placeholder="Type a game name or AppID (for example: Portal 2 or 620)">
+            <div class="rf-autocomplete" id="rf-game-results" role="listbox" aria-label="Matching games" hidden></div>
+            <p class="rf-hint">Pick a title from the list so your report is linked to the right Steam AppID.</p>
+          </div>
+          <div class="rf-inline-field" id="rf-preset-wrap" hidden>
+            <label for="rf-preset">Curated BlueStar version / preset played</label>
+            <select id="rf-preset" name="presetId">
+              <option value="">Other / non-curated version</option>
+            </select>
+            <p class="rf-hint">This game has curated BlueStar presets. Select the one you tested if applicable.</p>
+          </div>
+          <p class="rf-error" id="rf-err-game" role="alert" hidden></p>
+        </fieldset>
+
+        <!-- Step 2: Source -->
+        <fieldset class="rf-step" id="rf-step-source">
+          <legend><span class="rf-step-no">02</span> Where did you get the game? <span class="rf-req">Required</span></legend>
+          <div class="rf-radio-cards">
+            <label class="rf-card-option">
+              <input type="radio" name="source" value="own">
+              <span><strong>Downloaded on my own</strong><small>Installed outside BlueStar Explore.</small></span>
+            </label>
+            <label class="rf-card-option">
+              <input type="radio" name="source" value="bluestar_explore">
+              <span><strong>Downloaded from BlueStar Explore</strong><small>Installed directly through BlueStar Explore.</small></span>
+            </label>
+            <label class="rf-card-option">
+              <input type="radio" name="source" value="bluestar_import">
+              <span><strong>Imported into BlueStar</strong><small>Existing game folder added into BlueStar.</small></span>
+            </label>
+          </div>
+
+          <div class="rf-subpanel" id="rf-platform-panel" hidden>
+            <label for="rf-platform">From which platform? <span class="rf-req">Required</span></label>
+            <select id="rf-platform" name="platform">
+              <option value="">Select a platform...</option>
+              <option value="Steam">Steam</option>
+              <option value="Epic Games">Epic Games</option>
+              <option value="Microsoft Store">Microsoft Store</option>
+              <option value="None (locally)">None (locally)</option>
+              <option value="Other">Other</option>
+            </select>
+            <div class="rf-inline-field" id="rf-platform-other-wrap" hidden>
+              <label for="rf-platform-other">Specify platform</label>
+              <input type="text" id="rf-platform-other" name="platformOther" maxlength="80" placeholder="GOG, itch.io, archive...">
+            </div>
+          </div>
+          <p class="rf-error" id="rf-err-source" role="alert" hidden></p>
+        </fieldset>
+
+        <!-- Step 3: Emulator -->
+        <fieldset class="rf-step" id="rf-step-emulator">
+          <legend><span class="rf-step-no">03</span> Which emulator did you apply? <span class="rf-req">Required</span></legend>
+          <div class="rf-radio-cards rf-radio-cards--two">
+            <label class="rf-card-option">
+              <input type="radio" name="emulator" value="refix_mixed">
+              <span><strong>ReFix MIXED (LAN + Online)</strong><small>Active release with LAN and Steam Online Services.</small></span>
+            </label>
+            <label class="rf-card-option">
+              <input type="radio" name="emulator" value="refix_lan">
+              <span><strong>ReFix LAN (Offline)</strong><small>Active release for local network play.</small></span>
+            </label>
+            <label class="rf-card-option">
+              <input type="radio" name="emulator" value="refix_legacy">
+              <span><strong>ReFix Online Legacy</strong><small>Older unsupported build kept for legacy setups.</small></span>
+            </label>
+            <label class="rf-card-option">
+              <input type="radio" name="emulator" value="other">
+              <span><strong>Other</strong><small>Another emulator or custom setup.</small></span>
+            </label>
+          </div>
+
+          <div class="rf-subpanel" id="rf-emulator-other-wrap" hidden>
+            <label for="rf-emulator-other">Specify emulator</label>
+            <input type="text" id="rf-emulator-other" name="emulatorOther" maxlength="100" placeholder="Emulator name and version">
+          </div>
+
+          <div class="rf-subpanel" id="rf-refix-version-wrap" hidden>
+            <label for="rf-refix-version">ReFix version used <span class="rf-req" id="rf-refix-ver-req">Required</span></label>
+            <select id="rf-refix-version" name="refixVersion">
+              <option value="">Loading versions...</option>
+            </select>
+            <div class="rf-inline-field" id="rf-refix-version-other-wrap" hidden>
+              <label for="rf-refix-version-other">Specify ReFix version</label>
+              <input type="text" id="rf-refix-version-other" name="refixVersionOther" maxlength="40" placeholder="v2.6.0">
+            </div>
+          </div>
+
+          <div class="note note--warn rf-legacy-note" id="rf-legacy-disclaimer" hidden>
+            <b>Unsupported version.</b> ReFix Online Legacy is kept only for older setups and is no longer actively supported. Reports for Online Legacy are not used for active compatibility scoring and do not open support issues.
+          </div>
+
+          <div class="rf-subpanel" id="rf-refix-outcome-wrap" hidden>
+            <p class="rf-sub-label">How did it work? <span class="rf-req">Required</span></p>
+            <div class="rf-radio-cards rf-radio-cards--three">
+              <label class="rf-card-option rf-card-option--ok">
+                <input type="radio" name="refixOutcome" value="perfect">
+                <span><strong>Worked perfectly</strong><small>No issues encountered.</small></span>
+              </label>
+              <label class="rf-card-option rf-card-option--warn">
+                <input type="radio" name="refixOutcome" value="issues">
+                <span><strong>Worked, but had issues</strong><small>Opens diagnostic questions.</small></span>
+              </label>
+              <label class="rf-card-option rf-card-option--err">
+                <input type="radio" name="refixOutcome" value="broken">
+                <span><strong>Did not work</strong><small>Opens diagnostic questions.</small></span>
+              </label>
+            </div>
+          </div>
+
+          <!-- Step 3b: ReFix Diagnostic Questionnaire -->
+          <div class="rf-diagnostics" id="rf-refix-diagnostics" hidden>
+            <h3>ReFix diagnostic questionnaire</h3>
+            <p class="rf-hint">Answer what you tested. Only the startup question is required; leave untested features blank.</p>
+            <div id="rf-refix-questions" class="rf-question-list"></div>
+
+            <div class="rf-attach-block">
+              <label for="rf-refix-files">Attachments (ReFix logs, crash dumps, or screenshots)</label>
+              <input type="file" id="rf-refix-files" multiple accept=".png,.jpg,.jpeg,.webp,.log,.txt,.dmp">
+              <p class="rf-hint">Text logs (.log, .txt) up to 128 KB each are attached directly to the GitHub issue. Screenshots and binary dumps (.dmp) cannot be hosted automatically yet, so you can drop them onto the created GitHub issue after submitting.</p>
+              <ul class="rf-file-list" id="rf-refix-file-list" hidden></ul>
+
+              <details class="rf-details">
+                <summary>How to enable ReFix logs and where to find them</summary>
+                <div>
+                  <ol class="rf-guide-steps">
+                    <li>Open the folder containing the game executable (<code>.exe</code>) and locate <code>ReFix.ini</code>.</li>
+                    <li>Under the <code>[Debug]</code> section, set <code>EnableLog = true</code> and save the file.</li>
+                    <li>Launch the game and reproduce the issue.</li>
+                    <li>Attach the generated <code>ReFix.log</code> file found next to the game <code>.exe</code>.</li>
+                  </ol>
+                </div>
+              </details>
+            </div>
+
+            <details class="rf-details">
+              <summary>Add extra comments to this report</summary>
+              <div>
+                <label for="rf-refix-comments">Additional technical details (steps to reproduce, launch flags, OS)</label>
+                <textarea id="rf-refix-comments" name="refixComments" rows="4" maxlength="3000" placeholder="Optional details that help reproduce the issue..."></textarea>
+              </div>
+            </details>
+          </div>
+          <p class="rf-error" id="rf-err-emulator" role="alert" hidden></p>
+        </fieldset>
+
+        <!-- Step 4: BlueStar Questionnaire -->
+        <fieldset class="rf-step" id="rf-step-bluestar" hidden>
+          <legend><span class="rf-step-no">04</span> BlueStar experience</legend>
+          <div class="rf-inline-field">
+            <label for="rf-bluestar-version">BlueStar version used</label>
+            <select id="rf-bluestar-version" name="bluestarVersion">
+              <option value="">Loading versions...</option>
+            </select>
+            <div class="rf-inline-field" id="rf-bluestar-version-other-wrap" hidden>
+              <label for="rf-bluestar-version-other">Specify BlueStar version</label>
+              <input type="text" id="rf-bluestar-version-other" name="bluestarVersionOther" maxlength="40" placeholder="v1.8.0">
+            </div>
+          </div>
+
+          <p class="rf-sub-label">Did you have any issues with BlueStar for this game? <span class="rf-req">Required</span></p>
+          <div class="rf-radio-cards rf-radio-cards--two">
+            <label class="rf-card-option rf-card-option--ok">
+              <input type="radio" name="bluestarOutcome" value="perfect">
+              <span><strong>Worked cleanly in BlueStar</strong><small>Download, import, deployment, and launch worked as expected.</small></span>
+            </label>
+            <label class="rf-card-option rf-card-option--warn">
+              <input type="radio" name="bluestarOutcome" value="issues">
+              <span><strong>Had issues in BlueStar</strong><small>Select the areas that failed so a BlueStar issue can be filed.</small></span>
+            </label>
+          </div>
+
+          <div class="rf-diagnostics" id="rf-bluestar-diagnostics" hidden>
+            <h3>BlueStar issue categories</h3>
+            <p class="rf-hint">Select all categories that apply.</p>
+            <div class="rf-check-list" id="rf-bluestar-categories">
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="depots_explore">
+                <span><strong>Depots / manifests error</strong><small>Error when creating an instance from BlueStar Explore.</small></span>
+              </label>
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="download_install">
+                <span><strong>Download or installation failure</strong><small>DepotDownloader failure or missing manifests.</small></span>
+              </label>
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="updates_version">
+                <span><strong>Game updates or wrong version</strong><small>Update depots/manifests problem or wrong game version detected.</small></span>
+              </label>
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="mod_manager" id="rf-bs-mod-toggle">
+                <span><strong>Mod Manager problem</strong><small>Mod folder detection, loader setup, or mod provider errors.</small></span>
+              </label>
+              <div class="rf-subcheck-list" id="rf-bs-mod-sub" hidden>
+                <p class="rf-sub-label">What happened in Mod Manager?</p>
+                <label class="rf-check-option rf-check-option--compact">
+                  <input type="checkbox" name="bsModSub" value="mod_dir_not_detected">
+                  <span>Mod directory not detected</span>
+                </label>
+                <label class="rf-check-option rf-check-option--compact">
+                  <input type="checkbox" name="bsModSub" value="missing_mod_loader">
+                  <span>Missing mod loader (BepInEx, UE4SS, or similar)</span>
+                </label>
+                <label class="rf-check-option rf-check-option--compact">
+                  <input type="checkbox" name="bsModSub" value="mod_provider_failure">
+                  <span>Mod provider failure (Steam Workshop, Thunderstore, CurseForge, Nexus Mods)</span>
+                </label>
+                <label class="rf-check-option rf-check-option--compact">
+                  <input type="checkbox" name="bsModSub" value="other_mod_issue">
+                  <span>Other mod issue</span>
+                </label>
+              </div>
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="prerequisites">
+                <span><strong>Prerequisites problem</strong><small>DirectX, Visual C++, .NET, or other redistributables.</small></span>
+              </label>
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="deploy_launch">
+                <span><strong>Deployment or launch failure</strong><small>ReFix deployment, executable detection, or launch failure from BlueStar.</small></span>
+              </label>
+              <label class="rf-check-option">
+                <input type="checkbox" name="bsCategory" value="other_bluestar">
+                <span><strong>Other BlueStar issue</strong><small>Any other BlueStar bug not listed above.</small></span>
+              </label>
+            </div>
+
+            <div class="rf-inline-field">
+              <label for="rf-bluestar-details">Describe what happened in BlueStar</label>
+              <textarea id="rf-bluestar-details" name="bluestarDetails" rows="3" maxlength="3000" placeholder="Error messages, steps taken, or unexpected behavior..."></textarea>
+            </div>
+
+            <div class="rf-attach-block">
+              <label for="rf-bluestar-files">BlueStar attachments (logs or screenshots)</label>
+              <input type="file" id="rf-bluestar-files" multiple accept=".png,.jpg,.jpeg,.webp,.log,.txt">
+              <p class="rf-hint">Text logs up to 128 KB each are attached to the BlueStar GitHub issue. Screenshots can be dropped directly onto the created issue.</p>
+              <ul class="rf-file-list" id="rf-bluestar-file-list" hidden></ul>
+
+              <details class="rf-details">
+                <summary>Where to find BlueStar logs</summary>
+                <div>
+                  <p>Open Windows Explorer and paste this path in the address bar:</p>
+                  <pre><code>%LOCALAPPDATA%\BlueStar\logs\bluestar-YYYYMMDD.log</code></pre>
+                  <p>Pick the log file matching the date you tested the game.</p>
+                </div>
+              </details>
+            </div>
+          </div>
+          <p class="rf-error" id="rf-err-bluestar" role="alert" hidden></p>
+        </fieldset>
+
+        <!-- Step 5: Satisfaction & Suggestions -->
+        <fieldset class="rf-step" id="rf-step-feedback">
+          <legend><span class="rf-step-no">05</span> Satisfaction &amp; suggestions <span class="rf-opt">Optional</span></legend>
+          <div class="rf-stars-wrap">
+            <span class="rf-sub-label" id="rf-rating-label">Overall experience rating</span>
+            <div class="rf-stars" id="rf-stars" role="radiogroup" aria-labelledby="rf-rating-label">
+              <label class="rf-star" data-star="1"><input type="radio" name="rating" value="1" aria-label="1 star"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2.5 14.9 8.8 21.8 9.6 16.6 14.3 18 21.1 12 17.7 6 21.1 7.4 14.3 2.2 9.6 9.1 8.8 12 2.5"/></svg></label>
+              <label class="rf-star" data-star="2"><input type="radio" name="rating" value="2" aria-label="2 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2.5 14.9 8.8 21.8 9.6 16.6 14.3 18 21.1 12 17.7 6 21.1 7.4 14.3 2.2 9.6 9.1 8.8 12 2.5"/></svg></label>
+              <label class="rf-star" data-star="3"><input type="radio" name="rating" value="3" aria-label="3 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2.5 14.9 8.8 21.8 9.6 16.6 14.3 18 21.1 12 17.7 6 21.1 7.4 14.3 2.2 9.6 9.1 8.8 12 2.5"/></svg></label>
+              <label class="rf-star" data-star="4"><input type="radio" name="rating" value="4" aria-label="4 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2.5 14.9 8.8 21.8 9.6 16.6 14.3 18 21.1 12 17.7 6 21.1 7.4 14.3 2.2 9.6 9.1 8.8 12 2.5"/></svg></label>
+              <label class="rf-star" data-star="5"><input type="radio" name="rating" value="5" aria-label="5 stars"><svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2.5 14.9 8.8 21.8 9.6 16.6 14.3 18 21.1 12 17.7 6 21.1 7.4 14.3 2.2 9.6 9.1 8.8 12 2.5"/></svg></label>
+              <span class="rf-rating-readout" id="rf-rating-readout" aria-live="polite"></span>
+              <button type="button" class="rf-clear-rating" id="rf-clear-rating" hidden>Clear</button>
+            </div>
+          </div>
+
+          <div class="rf-inline-field">
+            <label for="rf-suggestion">Suggestions or feature ideas</label>
+            <p class="rf-hint">General suggestions or feature ideas only. Do not describe the bug you reported above here.</p>
+            <textarea id="rf-suggestion" name="suggestion" rows="3" maxlength="1500" placeholder="Optional feature ideas or workflow improvements..."></textarea>
+          </div>
+        </fieldset>
+
+        <!-- Step 6: Contact & Submit -->
+        <fieldset class="rf-step" id="rf-step-contact">
+          <legend><span class="rf-step-no">06</span> Contact &amp; submit <span class="rf-opt">Optional</span></legend>
+          <div class="rf-two-col">
+            <div class="rf-inline-field">
+              <label for="rf-github">GitHub username (public attribution)</label>
+              <input type="text" id="rf-github" name="contactGithub" maxlength="40" autocomplete="username" placeholder="your-username">
+            </div>
+            <input type="text" name="_hp" tabindex="-1" autocomplete="off" aria-hidden="true" class="sr-only">
+            <div class="rf-inline-field">
+              <label for="rf-email">Email address (kept private)</label>
+              <input type="email" id="rf-email" name="contactEmail" maxlength="120" autocomplete="email" placeholder="you@example.com">
+            </div>
+          </div>
+
+          <div class="rf-routing" id="rf-routing-preview" aria-live="polite">
+            Complete the required steps above to preview where this report will be recorded.
+          </div>
+
+          <div class="rf-form-error note note--warn" id="rf-submit-error" hidden role="alert"></div>
+          <div class="rf-fallback-box" id="rf-fallback-box" hidden></div>
+
+          <div class="rf-actions">
+            <button type="submit" class="btn btn--blue" id="rf-submit-btn">Submit compatibility report</button>
+            <button type="button" class="btn btn--ghost" data-close-dialog>Cancel</button>
+          </div>
+        </fieldset>
+      </form>
+
+      <div id="rf-success-panel" class="rf-success" hidden>
+        <h3>Report submitted</h3>
+        <p id="rf-success-msg"></p>
+        <div id="rf-success-links" class="rf-success-links"></div>
+        <div class="rf-actions">
+          <button type="button" class="btn" id="rf-done-btn">Done</button>
+          <button type="button" class="btn btn--ghost" id="rf-another-btn">Submit another report</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</dialog>
 
 <footer class="site-footer on-dark">
   <div class="wrap">
@@ -98,8 +574,10 @@
     </div>
   </div>
 </footer>
+<script src="../assets/config.js" defer></script>
 <script src="../assets/es.js" defer></script>
 <script src="../assets/i18n.js" defer></script>
 <script src="../assets/site.js" defer></script>
+<script type="module" src="community.js"></script>
 </body>
 </html>

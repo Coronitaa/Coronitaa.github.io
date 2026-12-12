@@ -33,3 +33,56 @@ CREATE TABLE IF NOT EXISTS mp_pending (
   amount     INTEGER NOT NULL,            -- ARS cents
   created    INTEGER NOT NULL
 );
+
+-- Community compatibility reports & auto-created GitHub issues.
+CREATE TABLE IF NOT EXISTS community_reports (
+  id                    TEXT PRIMARY KEY,
+  app_id                INTEGER NOT NULL,
+  game_name             TEXT NOT NULL,
+  created               INTEGER NOT NULL,
+  source                TEXT NOT NULL,     -- own | bluestar_explore | bluestar_import
+  platform              TEXT,
+  emulator              TEXT NOT NULL,     -- refix_mixed | refix_lan | refix_legacy | other
+  emulator_other        TEXT,
+  refix_version         TEXT,
+  refix_outcome         TEXT,              -- perfect | issues | broken
+  refix_details_json    TEXT,
+  bluestar_version      TEXT,
+  bluestar_outcome      TEXT,              -- perfect | issues
+  bluestar_details_json TEXT,
+  preset_id             TEXT,              -- curated BlueStar preset id when reported
+  preset_name           TEXT,
+  rating                INTEGER,           -- 1..5
+  suggestion            TEXT,
+  contact_github        TEXT,
+  contact_email         TEXT,
+  refix_issue_url       TEXT,
+  bluestar_issue_url    TEXT
+);
+CREATE INDEX IF NOT EXISTS community_reports_app_created ON community_reports (app_id, created);
+CREATE INDEX IF NOT EXISTS community_reports_created ON community_reports (created);
+
+-- Pre-aggregated per-game summary (1 row per reported app_id) so GET /community/summary stays O(games) instead of O(reports).
+CREATE TABLE IF NOT EXISTS community_game_stats (
+  app_id        INTEGER PRIMARY KEY,
+  game_name     TEXT NOT NULL,
+  last_reported INTEGER NOT NULL,
+  total_reports INTEGER NOT NULL,
+  summary_json  TEXT NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS community_game_stats_reports ON community_game_stats (total_reports DESC, last_reported DESC);
+
+CREATE TABLE IF NOT EXISTS community_issues (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  app_id       INTEGER NOT NULL,
+  repo         TEXT NOT NULL,              -- ReFix | BlueStar
+  issue_number INTEGER NOT NULL,
+  issue_url    TEXT NOT NULL,
+  title        TEXT NOT NULL,
+  category     TEXT NOT NULL,
+  state        TEXT NOT NULL DEFAULT 'open',
+  created      INTEGER NOT NULL,
+  report_id    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS community_issues_app_repo ON community_issues (app_id, repo);

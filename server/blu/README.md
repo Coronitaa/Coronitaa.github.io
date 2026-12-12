@@ -12,7 +12,7 @@ device and evict the oldest `first_seen`.
 minute per `CF-Connecting-IP`, edit `wrangler.jsonc` to change); over the limit: 429 `rate_limited`.
 
 Endpoints: `/order`, `/claim` (PayPal), `/mp/preference`, `/mp/claim`, `/mp/webhook` (MercadoPago), `/paypal/webhook`, `/activate`, `/status`, `/auth/github/login`, `/auth/github/callback`,
-`/admin/*` (GitHub bearer token, only the login in `ADMIN_LOGIN`).
+`/admin/*` (GitHub bearer token, only the login in `ADMIN_LOGIN`), `/community/summary`, `/community/game/:appId`, `/community/report`.
 
 ## Setup (once)
 
@@ -60,6 +60,15 @@ from whatever else that account logs). Run inside this folder.
      `external_reference` created by this Worker) and is idempotent through `orders` (`order_id` = `mp:<payment id>`).
    - A refund or chargeback (payment status `refunded` / `charged_back`) revokes the code via the webhook. A partial refund
      leaves the payment `approved`: revoke by hand. MercadoPago orders store `amount_cents` = 0 (the stat is USD).
+
+11. Community compatibility & GitHub issue reporting (`/community/*`):
+   - Existing database migration (a new database already gets these tables from `schema.sql`):
+     `npx wrangler d1 execute refix-blu --remote --file schema.sql`
+     (all statements in `schema.sql` use `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS`, so re-running it safely creates `community_reports` and `community_issues` and their indexes).
+   - GitHub Issues automation (optional; if unset, reports still save to D1 and the API returns `issueWarning: "github_token_unconfigured"` with pre-filled issue templates):
+     Create a fine-grained GitHub Personal Access Token with **Issues: Read and write** on `Coronitaa/ReFix` and `Coronitaa/BlueStar`, then store it:
+     `npx wrangler secret put GITHUB_ISSUES_TOKEN`
+     Then redeploy with `npx wrangler deploy`.
 
 Plain vars in `wrangler.jsonc`: `SITE`, `ADMIN_LOGIN` (Coronitaa), `ADMIN_ID`, `ADMIN_URL`, `PAYPAL_API`, `MP_USER_ID`, `MP_MIN_ARS`, `MP_MAX_ARS`.
 `ADMIN_ID` is the numeric GitHub id (admin access needs login and id to match): open

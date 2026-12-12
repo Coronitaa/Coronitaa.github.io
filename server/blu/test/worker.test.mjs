@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captureIdOf, DAY, YEAR, corsOrigin, makeCode, mpClaimDecision, mpManifest, mpSignatureOk, normalizeCode, parseAmount, parseArs, renewedExpiry, slotDecision, tokenExp, tokenPayload } from "../src/worker.js";
+import worker, { captureIdOf, DAY, YEAR, corsOrigin, makeCode, mpClaimDecision, mpManifest, mpSignatureOk, normalizeCode, parseAmount, parseArs, renewedExpiry, slotDecision, tokenExp, tokenPayload } from "../src/worker.js";
+import { compareSemver, formatGitHubIssue, parseSemver, scoreGame, validateReportPayload } from "../src/community.js";
 
 test("makeCode has the BLU-XXXX x4 Crockford format and normalizes to itself", () => {
   const c = makeCode();
@@ -46,9 +47,14 @@ test("parseAmount accepts 5.00..500.00 only", () => {
 test("CORS origins", () => {
   const env = { SITE: "https://coronitaa.github.io" };
   assert.equal(corsOrigin("https://coronitaa.github.io", env), "https://coronitaa.github.io");
+  assert.equal(corsOrigin("https://coronas.studio", env), "https://coronas.studio");
+  assert.equal(corsOrigin("https://www.coronas.studio", env), "https://www.coronas.studio");
   assert.equal(corsOrigin("http://localhost:8080", env), "http://localhost:8080");
+  assert.equal(corsOrigin("http://127.0.0.1:4321", env), "http://127.0.0.1:4321");
+  assert.equal(corsOrigin("http://127.0.0.1", env), "http://127.0.0.1");
   assert.equal(corsOrigin("https://evil.test", env), null);
   assert.equal(corsOrigin("http://localhost.evil.test", env), null);
+  assert.equal(corsOrigin("http://127.0.0.1.evil.test", env), null);
 });
 
 test("captureIdOf finds the capture for refunds and reversals only", () => {
@@ -101,4 +107,209 @@ test("mpClaimDecision pays only approved ARS payments to our account, above the 
   assert.equal(mpClaimDecision(null, cfg, pending), "payment_not_completed");
   assert.equal(mpClaimDecision(ok, { ...cfg, userId: "" }, pending), "payment_not_completed");   // MP_USER_ID not set
   assert.equal(mpClaimDecision(ok, { ...cfg, userId: undefined }, pending), "payment_not_completed");
+});
+
+// ---- Community compatibility tests ----
+
+test("parseSemver and compareSemver handle v-prefixes, partial versions, prereleases, and junk", () => {
+  assert.deepEqual(parseSemver("v2.4.1"), { major: 2, minor: 4, patch: 1, prerelease: "", raw: "v2.4.1" });
+  assert.deepEqual(parseSemver("1.8"), { major: 1, minor: 8, patch: 0, prerelease: "", raw: "1.8" });
+  assert.deepEqual(parseSemver("2.0.0-beta.2"), { major: 2, minor: 0, patch: 0, prerelease: "beta.2", raw: "2.0.0-beta.2" });
+  for (const bad of ["", "unknown", "latest", null, undefined, 123]) assert.equal(parseSemver(bad), null);
+
+  assert.ok(compareSemver("v2.10.0", "v2.2.0") > 0);
+  assert.ok(compareSemver("2.0.0", "2.0.0-rc.1") > 0);
+  assert.ok(compareSemver("2.0.0-beta.10", "2.0.0-beta.2") > 0);
+  assert.ok(compareSemver("v1.0.0", "unknown") > 0);
+  assert.equal(compareSemver("v1.5.0", "1.5.0"), 0);
+});
+
+test("scoreGame returns unreported for empty or legacy-only reports", () => {
+  const empty = scoreGame([]);
+  assert.equal(empty.score, null);
+  assert.equal(empty.verdict, "unreported");
+  assert.equal(empty.recentlyFixed, false);
+
+  const legacyOnly = scoreGame([
+    { emulator: "refix_legacy", refix_version: "1.0.0", refix_outcome: "broken" },
+    { emulator: "other", refix_version: "0.9.0", refix_outcome: "perfect" },
+  ]);
+  assert.equal(legacyOnly.score, null);
+  assert.equal(legacyOnly.refixScore, null);
+  assert.equal(legacyOnly.verdict, "unreported");
+  assert.equal(legacyOnly.totalReports, 2);
+  assert.equal(legacyOnly.refixReports, 0);
+});
+
+test("scoreGame applies exponential version-rank weighting and detects recentlyFixed", () => {
+  const reports = [
+    // Latest version v2.2.0: 1 perfect -> 100 (weight 1.0)
+    { emulator: "refix_mixed", refix_version: "v2.2.0", refix_outcome: "perfect" },
+    // Older version v2.1.0: 3 broken -> 0 (weight 0.35)
+    { emulator: "refix_mixed", refix_version: "v2.1.0", refix_outcome: "broken" },
+    { emulator: "refix_lan", refix_version: "v2.1.0", refix_outcome: "broken" },
+    { emulator: "refix_mixed", refix_version: "v2.1.0", refix_outcome: "broken" },
+    // Even older v2.0.0: 2 broken -> 0 (weight 0.12)
+    { emulator: "refix_mixed", refix_version: "v2.0.0", refix_outcome: "broken" },
+    { emulator: "refix_mixed", refix_version: "v2.0.0", refix_outcome: "broken" },
+    // Legacy report should be ignored in active ReFix score
+    { emulator: "refix_legacy", refix_version: "v9.9.9", refix_outcome: "broken" },
+  ];
+  const res = scoreGame(reports);
+  // Weighted avg = (100*1.0 + 0*0.35 + 0*0.12) / (1.0 + 0.35 + 0.12) = 100 / 1.47 = 68.027 -> 68
+  assert.equal(res.refixScore, 68);
+  assert.equal(res.score, 68);
+  assert.equal(res.verdict, "mixed");
+  assert.equal(res.recentlyFixed, true);
+  assert.equal(res.latestRefixVersion, "v2.2.0");
+  assert.equal(res.versionBreakdown.length, 3);
+  assert.deepEqual(res.versionBreakdown.map((v) => v.weight), [1.0, 0.35, 0.12]);
+  assert.equal(res.versionBreakdown[0].score, 100);
+  assert.equal(res.versionBreakdown[1].score, 0);
+});
+
+test("scoreGame blends 85% ReFix and 15% BlueStar, and supports BlueStar-only reports", () => {
+  const blended = scoreGame([
+    { emulator: "refix_mixed", refix_version: "v2.0.0", refix_outcome: "perfect", bluestar_outcome: "issues", bluestar_details_json: JSON.stringify({ categories: ["mod_manager", "depots_explore"] }) },
+    { emulator: "refix_mixed", refix_version: "v2.0.0", refix_outcome: "perfect", bluestar_outcome: "issues", bluestar_details_json: JSON.stringify({ categories: ["mod_manager"] }) },
+  ]);
+  // refixScore = 100, bluestarScore = 45 -> 100*0.85 + 45*0.15 = 91.75 -> 92
+  assert.equal(blended.refixScore, 100);
+  assert.equal(blended.bluestarScore, 45);
+  assert.equal(blended.score, 92);
+  assert.equal(blended.verdict, "verified");
+  assert.deepEqual(blended.bluestarBreakdown.topCategories, [
+    { category: "mod_manager", count: 2 },
+    { category: "depots_explore", count: 1 },
+  ]);
+
+  const bsOnly = scoreGame([
+    { emulator: "other", bluestar_outcome: "perfect" },
+  ]);
+  assert.equal(bsOnly.refixScore, null);
+  assert.equal(bsOnly.bluestarScore, 100);
+  assert.equal(bsOnly.score, 100);
+  assert.equal(bsOnly.verdict, "verified");
+});
+
+test("formatGitHubIssue includes diagnostics, cloud sync, sanitized logs, handle, and never leaks email or suggestions", () => {
+  const md = formatGitHubIssue({
+    app_id: 413150,
+    game_name: "Stardew Valley",
+    source: "bluestar_explore",
+    platform: "Steam",
+    emulator: "refix_mixed",
+    refix_version: "v2.4.0",
+    refix_outcome: "issues",
+    bluestar_version: "v1.8.0",
+    rating: 2,
+    suggestion: "Please add dark mode to the launcher!",
+    contact_github: "@coronas-tester",
+    contact_email: "secret.user@example.com",
+    refix_details: {
+      answers: {
+        launch: { value: "yes", comment: "" },
+        online_mp: { value: "crashed", comment: "Crash when friend joins" },
+        sync: { value: "cloud_failed", comment: "Sync failed on exit" },
+      },
+      cloudService: "Google Drive",
+      cloudProblem: "Token expired error",
+      extraComments: "Reproduced twice on Windows 11.",
+      logs: [{ name: "ReFix.log", content: "INFO boot\n```evil```\nERROR crash\u0000" }],
+    },
+  }, "ReFix", "https://github.com/Coronitaa/BlueStar/issues/99");
+
+  assert.match(md, /Stardew Valley.*413150/);
+  assert.match(md, /ReFix Diagnostics/);
+  assert.match(md, /Crash when friend joins/);
+  assert.match(md, /Google Drive/);
+  assert.match(md, /Token expired error/);
+  assert.match(md, /<details>\n<summary>ReFix\.log<\/summary>/);
+  assert.ok(!md.includes("```evil```"), "triple backticks inside logs must be neutralized");
+  assert.match(md, /@coronas-tester/);
+  assert.match(md, /private email address/i);
+  assert.ok(!md.includes("secret.user@example.com"), "private email must never appear in public GitHub issue");
+  assert.ok(!md.includes("Please add dark mode"), "suggestion must be excluded from bug issue body");
+  assert.match(md, /https:\/\/github\.com\/Coronitaa\/BlueStar\/issues\/99/);
+});
+
+test("validateReportPayload and POST /community/report validate fields and handle missing GITHUB_ISSUES_TOKEN honestly", async () => {
+  assert.throws(() => validateReportPayload({ appId: 0, gameName: "X", source: "own", emulator: "refix_mixed", refixOutcome: "perfect" }), /bad_app_id/);
+  assert.throws(() => validateReportPayload({ appId: 123, gameName: "", source: "own", emulator: "refix_mixed", refixOutcome: "perfect" }), /bad_game_name/);
+  assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "invalid", emulator: "refix_mixed", refixOutcome: "perfect" }), /bad_source/);
+  assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "own", emulator: "refix_mixed" }), /missing_outcome/);
+  assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "own", emulator: "refix_mixed", refixOutcome: "perfect", rating: 6 }), /bad_rating/);
+  assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "own", emulator: "refix_mixed", refixOutcome: "perfect", contactEmail: "not-an-email" }), /bad_email/);
+  assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "own", emulator: "refix_mixed", refixOutcome: "perfect", _hp: "bot-spam" }), /bad_request/);
+
+  // Minimal in-memory D1 mock for POST /community/report
+  const storedReports = [];
+  const statsTable = new Map();
+  const db = {
+    prepare(sql) {
+      return {
+        bind(...args) {
+          return {
+            _sql: sql,
+            _args: args,
+            async all() {
+              if (sql.includes("FROM community_reports WHERE app_id = ?")) {
+                return { results: storedReports.filter((r) => r.app_id === args[0]) };
+              }
+              return { results: [] };
+            },
+            async run() {
+              if (sql.includes("INSERT INTO community_game_stats")) {
+                statsTable.set(args[0], { app_id: args[0], game_name: args[1], total_reports: args[3], summary_json: args[4] });
+              }
+              return { success: true };
+            },
+          };
+        },
+      };
+    },
+    async batch(stmts) {
+      for (const s of stmts) {
+        if (s._sql.startsWith("INSERT INTO community_reports")) {
+          const [id, app_id, game_name, created, source, platform, emulator, emulator_other, refix_version, refix_outcome, refix_details_json, bluestar_version, bluestar_outcome, bluestar_details_json, preset_id, preset_name] = s._args;
+          storedReports.push({ id, app_id, game_name, created, source, platform, emulator, emulator_other, refix_version, refix_outcome, refix_details_json, bluestar_version, bluestar_outcome, bluestar_details_json, preset_id, preset_name });
+        }
+      }
+      return [];
+    },
+  };
+
+  const req = new Request("https://refix-blu.coronitaa.workers.dev/community/report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://coronas.studio" },
+    body: JSON.stringify({
+      appId: 570,
+      gameName: "Dota 2",
+      presetId: "cs-go-con-refix",
+      presetName: "CS:GO actual",
+      source: "bluestar_explore",
+      emulator: "refix_mixed",
+      refixVersion: "v2.4.0",
+      refixOutcome: "issues",
+      bluestarVersion: "v1.8.0",
+      bluestarOutcome: "perfect",
+      refixDetails: { answers: { launch: "yes", overlay: "crashed" } },
+    }),
+  });
+
+  const res = await worker.fetch(req, { DB: db, SITE: "https://coronitaa.github.io", ADMIN_LOGIN: "Coronitaa" });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Access-Control-Allow-Origin"), "https://coronas.studio");
+  const json = await res.json();
+  assert.equal(json.ok, true);
+  assert.equal(storedReports.length, 1);
+  assert.equal(statsTable.size, 1);
+  assert.equal(json.issueWarning, "github_token_unconfigured");
+  assert.ok(json.issueTemplates.refix.newIssueUrl.includes("Coronitaa/ReFix/issues/new"));
+  assert.ok(json.issueTemplates.refix.body.includes("Curated Preset"));
+  assert.equal(json.issueTemplates.bluestar, null);
+  assert.equal(json.summary.refixScore, 45);
+  assert.equal(json.summary.bluestarScore, 100);
+  assert.equal(json.summary.presetBreakdown.length, 1);
+  assert.equal(json.summary.presetBreakdown[0].presetId, "cs-go-con-refix");
 });
