@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-18T15:29:35Z",
+  "updatedAt": "2026-12-12T19:11:06.456Z",
   "games": [
     {
       "appId": 4465480,
@@ -12,6 +12,10 @@
       "developer": "Valve",
       "publisher": "Valve",
       "releaseDateUtc": 1345568400,
+      "depotKeys": {
+        "731": "bca9a9cde94bb4dff61849c6a87230ee45867a590fdd28826366e35e7d62c08e",
+        "732": "da1f76913633e9ce1b2bda5ec464dc507205388fac5c4c614b6a2706cdbd0912"
+      },
       "tagIds": [
         19,
         1663,
@@ -46,7 +50,6 @@
           "emulator": {
             "type": "refix_lan_online"
           },
-          "note": "Build del 7 de marzo de 2018, con el menú clásico Scaleform (Panorama llegó en agosto de 2018). Instala solo los depots 731 y 732, con ReFix Mixed (LAN + Online, 2.5.3 o posterior) y el mod de CS:GO de ReFix (servidores LAN, inventario y modos de juego). Lleva junto al juego las librerías de DirectX que necesita, así que funciona en un PC sin el runtime de DirectX instalado.",
           "refixMods": [
             "refix.csgo.lan_overhaul"
           ],
@@ -55,37 +58,32 @@
               "name": "CS:GO before Panorama (7 Mar 2018, Scaleform menu)",
               "note": "The 7 March 2018 build, with the classic Scaleform menu (Panorama arrived in August 2018). Installs only depots 731 and 732, with ReFix Mixed (LAN + Online, 2.5.3 or later) and ReFix's CS:GO mod (LAN servers, inventory and game modes). It carries the DirectX libraries it needs next to the game, so it runs on a PC without the DirectX runtime installed."
             }
-          }
+          },
+          "note": "Build del 7 de marzo de 2018, con el menú clásico Scaleform (Panorama llegó en agosto de 2018). Instala solo los depots 731 y 732, con ReFix Mixed (LAN + Online, 2.5.3 o posterior) y el mod de CS:GO de ReFix (servidores LAN, inventario y modos de juego). Lleva junto al juego las librerías de DirectX que necesita, así que funciona en un PC sin el runtime de DirectX instalado."
         },
         {
-          "id": "cs-go-con-refix",
-          "name": "CS:GO actual (build 22100934, feb 2026)",
+          "id": "operation-shattered-web",
+          "name": "Operation Shattered Web (2019-11-18)",
           "branch": "public",
-          "buildId": "22100934",
           "manifests": {
-            "731": "1224088799001669801",
-            "732": "6314304446937576250",
-            "735": "3867231304834558645",
-            "736": "1949918900514112752",
-            "737": "8959772282070246004",
-            "738": "313951540668567317"
+            "731": "4143070761533081431",
+            "732": "2651133861761435138"
           },
           "emulator": {
             "type": "refix_lan_online"
           },
-          "note": "Versión recomendada para jugar en LAN con ReFix.",
+          "refixMods": [
+            "refix.csgo.lan_overhaul"
+          ],
           "translations": {
             "en": {
-              "name": "Current CS:GO (build 22100934, Feb 2026)",
-              "note": "The recommended version for LAN play with ReFix."
+              "name": "Operation Shattered Web (2019-11-18)",
+              "note": "2019-11-18 build. It carries the DirectX libraries it needs next to the game, so it runs on a PC without the DirectX runtime installed."
             }
-          }
+          },
+          "note": "Build del (2019-11-18). Lleva junto al juego las librerías de DirectX que necesita, así que funciona en un PC sin el runtime de DirectX instalado."
         }
-      ],
-      "depotKeys": {
-        "731": "bca9a9cde94bb4dff61849c6a87230ee45867a590fdd28826366e35e7d62c08e",
-        "732": "da1f76913633e9ce1b2bda5ec464dc507205388fac5c4c614b6a2706cdbd0912"
-      }
+      ]
     }
   ]
 }
