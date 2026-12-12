@@ -132,8 +132,28 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
       cell('Bloqueos 6h', st?.activeCooldowns ?? 0, 'Límites activos por IP/juego'));
   }
 
+  function noteBlock(title, text, meta) {
+    const revDlg = document.getElementById('review-dialog');
+    const preview = h('p', { class: 'comm-note-box comm-note-box--clamp', text });
+    const btn = revDlg
+      ? h('button', {
+          type: 'button',
+          class: 'btn btn-quiet rev-more-btn',
+          text: 'Ver completo',
+          onclick: () => {
+            document.getElementById('review-dialog-title').textContent = title;
+            document.getElementById('review-dialog-meta').textContent = meta;
+            document.getElementById('review-dialog-body').textContent = text;
+            revDlg.showModal();
+          },
+        })
+      : null;
+    return [h('h3', { text: title }), preview, btn];
+  }
+
   function renderDiagnostics(r) {
     const blocks = [];
+    const meta = `${r.game_name} (AppID ${r.app_id})`;
     const rx = r.refix_details;
     if (rx && typeof rx === 'object') {
       const answers = rx.answers && typeof rx.answers === 'object' ? rx.answers : {};
@@ -143,15 +163,15 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
           h('h3', { text: 'Diagnóstico ReFix' }),
           h('dl', { class: 'facts' }, entries.flatMap(([k, v]) => {
             const val = typeof v === 'object' && v !== null ? `${v.value || ''}${v.comment ? ` (${v.comment})` : ''}` : String(v);
-            return [h('dt', { text: k }), h('dd', { class: 'mono', text: val })];
+            return [h('dt', { text: k }), h('dd', { class: 'mono wrap', text: val })];
           }))
         );
       }
       if (rx.cloudService || rx.cloudProblem) {
-        blocks.push(h('p', { class: 'hint', text: `Nube: ${rx.cloudService || 'N/A'} | ${rx.cloudProblem || ''}` }));
+        blocks.push(h('p', { class: 'hint wrap', text: `Nube: ${rx.cloudService || 'N/A'} | ${rx.cloudProblem || ''}` }));
       }
       if (rx.extraComments) {
-        blocks.push(h('h3', { text: 'Comentarios extra (ReFix)' }), h('p', { class: 'comm-note-box', text: rx.extraComments }));
+        blocks.push(...noteBlock('Comentarios extra (ReFix)', rx.extraComments, meta));
       }
     }
 
@@ -162,15 +182,15 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
       if (cats.length || bs.details) {
         blocks.push(
           h('h3', { text: 'Diagnóstico BlueStar' }),
-          cats.length ? h('p', { class: 'mono', text: `Categorías: ${cats.join(', ')}` }) : null,
-          mods.length ? h('p', { class: 'mono', text: `Mods: ${mods.join(', ')}` }) : null,
-          bs.details ? h('p', { class: 'comm-note-box', text: bs.details }) : null
+          cats.length ? h('p', { class: 'mono wrap', text: `Categorías: ${cats.join(', ')}` }) : null,
+          mods.length ? h('p', { class: 'mono wrap', text: `Mods: ${mods.join(', ')}` }) : null,
+          ...(bs.details ? noteBlock('Detalles (BlueStar)', bs.details, meta) : [])
         );
       }
     }
 
     if (r.suggestion) {
-      blocks.push(h('h3', { text: 'Sugerencia (independiente del bug)' }), h('p', { class: 'comm-note-box', text: r.suggestion }));
+      blocks.push(...noteBlock('Sugerencia (independiente del bug)', r.suggestion, meta));
     }
 
     return blocks.filter(Boolean);

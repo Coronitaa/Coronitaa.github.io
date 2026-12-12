@@ -47,6 +47,12 @@ body {
   color: var(--ink);
   font: 400 1rem/1.6 var(--sans);
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+}
+input, textarea, code, pre, .selectable {
+  -webkit-user-select: text;
+  user-select: text;
 }
 img { max-width: 100%; height: auto; display: block; }
 a { color: inherit; text-underline-offset: 0.18em; text-decoration-thickness: 2px; }

@@ -145,6 +145,25 @@ export function createReviewsAdminView({ root, getToken, onUnauthorized, toast }
         h('dd', { text: av ? String(av.pendingCount ?? 0) : '–' })));
   }
 
+  const revDlg = document.getElementById('review-dialog');
+  const revDlgTitle = document.getElementById('review-dialog-title');
+  const revDlgMeta = document.getElementById('review-dialog-meta');
+  const revDlgBody = document.getElementById('review-dialog-body');
+  const revDlgClose = document.getElementById('review-dialog-close');
+  if (revDlg && revDlgClose && !revDlg.dataset.bound) {
+    revDlg.dataset.bound = '1';
+    revDlgClose.addEventListener('click', () => revDlg.close());
+    revDlg.addEventListener('click', (e) => { if (e.target === revDlg) revDlg.close(); });
+  }
+
+  function openReviewModal(title, meta, text) {
+    if (!revDlg) return;
+    revDlgTitle.textContent = title;
+    revDlgMeta.textContent = meta;
+    revDlgBody.textContent = text;
+    revDlg.showModal();
+  }
+
   function listBody() {
     if (s.error && !s.items.length) {
       return h('div', { class: 'state-box state-box-error', role: 'alert' },
@@ -163,14 +182,25 @@ export function createReviewsAdminView({ root, getToken, onUnauthorized, toast }
     const rows = sortedItems().map((r) => {
       const meta = REVIEW_STATE_META[r.review_status] ?? REVIEW_STATE_META.pending;
       const userText = r.contact_github ? `@${r.contact_github}` : (r.contact_email || 'Anónimo');
+      const contextMeta = `${r.game_name} (${r.app_id})${r.refix_version ? ` · ReFix ${r.refix_version}` : ''}${r.bluestar_version ? ` · BS ${r.bluestar_version}` : ''} · ${userText}`;
       return h('tr', {},
-        h('td', { class: 'num mono', text: r.rating ? `${r.rating} / 5` : '–' }),
+        h('td', { class: 'num mono nowrap', text: r.rating ? `${r.rating} / 5` : '–' }),
         h('td', {}, h('span', { class: `state state-${meta.key}`, text: meta.label })),
-        h('td', { class: 'wrap' },
-          r.suggestion ? h('div', { text: r.suggestion }) : h('span', { class: 'hint-inline', text: 'Solo puntuación sin comentario' }),
-          h('div', { class: 'mono hint-inline', text: `Desde: ${r.game_name} (${r.app_id})${r.refix_version ? ` · ReFix ${r.refix_version}` : ''}${r.bluestar_version ? ` · BS ${r.bluestar_version}` : ''}` })),
+        h('td', { class: 'rev-cell' },
+          r.suggestion
+            ? h('div', { class: 'rev-snippet', text: r.suggestion, title: r.suggestion })
+            : h('span', { class: 'hint-inline', text: 'Solo puntuación sin comentario' }),
+          h('div', { class: 'mono hint-inline', text: `Desde: ${r.game_name} (${r.app_id})${r.refix_version ? ` · ReFix ${r.refix_version}` : ''}${r.bluestar_version ? ` · BS ${r.bluestar_version}` : ''}` }),
+          r.suggestion
+            ? h('button', {
+                type: 'button',
+                class: 'btn btn-quiet rev-more-btn',
+                text: 'Ver completo',
+                onclick: () => openReviewModal('Reseña / Sugerencia completa', contextMeta, r.suggestion),
+              })
+            : null),
         h('td', { class: 'mono', text: userText }),
-        h('td', { text: fmtDateTime(r.created) }),
+        h('td', { class: 'nowrap', text: fmtDateTime(r.created) }),
         h('td', { class: 'cell-end' }, h('div', { class: 'row' },
           r.review_status !== 'approved' ? h('button', { type: 'button', class: 'btn btn-primary', text: 'Visar', onclick: () => setStatus(r.id, 'approved') }) : null,
           r.review_status !== 'dismissed' ? h('button', { type: 'button', class: 'btn btn-quiet danger-text', text: 'Descartar', onclick: () => setStatus(r.id, 'dismissed') }) : null,
