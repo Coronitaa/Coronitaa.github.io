@@ -688,5 +688,10 @@ window.ES = {
   "Loading full Steam index...": "Cargando índice completo de Steam...",
   "your-username": "tu-usuario",
   "Recent support": "Soporte reciente",
-  "Popular in BlueStar": "Popular en BlueStar"
+  "Popular in BlueStar": "Popular en BlueStar",
+  "Download latest release": "Descargar última versión",
+  "Microsoft Store": "Microsoft Store",
+  "If BlueStar does not open automatically, download the latest release from GitHub or install it from the Microsoft Store, then paste the AppID into Explore.": "Si BlueStar no se abre automáticamente, descarga la última versión desde GitHub o instálalo desde Microsoft Store y pega el AppID en Explorar.",
+  "Thank you for your report": "Gracias por tu reporte",
+  "You already submitted a recent report for this game. Please try again later.": "Ya hiciste un reporte reciente sobre este juego. Por favor, intenta más tarde."
 };

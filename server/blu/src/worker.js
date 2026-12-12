@@ -2,7 +2,7 @@
 // Privacy: no accounts, no cookies except the short OAuth state, no logs. The database keeps only HMAC(code),
 // device tags and dates.
 
-import { communityGame, communityReport, communitySummary, MAX_REPORT_BODY } from "./community.js";
+import { communityBanner, communityGame, communityReport, communitySummary, MAX_REPORT_BODY } from "./community.js";
 
 export const DAY = 86400;
 export const YEAR = 365 * DAY;
@@ -560,6 +560,21 @@ export default {
       const commGame = /^\/community\/game\/([^/]+)$/.exec(url.pathname);
       if (commGame && request.method === "GET") {
         return await cachedCommunityGet(request, url, headers, () => communityGame(env, commGame[1]));
+      }
+      const commBanner = /^\/community\/banner\/(\d{1,10})$/.exec(url.pathname);
+      if (commBanner && request.method === "GET") {
+        const cache = typeof caches !== "undefined" ? caches.default : null;
+        const cacheKey = cache ? new Request(url.origin + url.pathname, { method: "GET" }) : null;
+        if (cache && cacheKey) {
+          const hit = await cache.match(cacheKey);
+          if (hit) return hit;
+        }
+        const target = await communityBanner(commBanner[1]);
+        const bannerRes = target
+          ? new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "public, max-age=604800, s-maxage=2592000" } })
+          : new Response(null, { status: 404, headers: { "Cache-Control": "public, max-age=3600, s-maxage=21600" } });
+        if (cache && cacheKey) await cache.put(cacheKey, bannerRes.clone()).catch(() => {});
+        return bannerRes;
       }
       if (url.pathname === "/community/report" && request.method === "POST") {
         const clientIp = request.headers.get("CF-Connecting-IP") ?? "unknown";

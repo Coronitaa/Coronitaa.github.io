@@ -270,6 +270,7 @@ function buildFallbackIssueUrl(repo, payload) {
 
 export function initReportForm({
   dialog,
+  thanksDialog,
   getWorkerUrl,
   searchGames,
   getSteamHeaderUrl,
@@ -277,11 +278,12 @@ export function initReportForm({
   onSubmitted
 }) {
   const form = dialog.querySelector("#report-form");
-  const successPanel = dialog.querySelector("#rf-success-panel");
-  const successMsg = dialog.querySelector("#rf-success-msg");
-  const successLinks = dialog.querySelector("#rf-success-links");
-  const doneBtn = dialog.querySelector("#rf-done-btn");
-  const anotherBtn = dialog.querySelector("#rf-another-btn");
+  const successRoot = thanksDialog || dialog;
+  const successPanel = successRoot.querySelector("#rf-success-panel");
+  const successMsg = successRoot.querySelector("#rf-success-msg");
+  const successLinks = successRoot.querySelector("#rf-success-links");
+  const doneBtn = successRoot.querySelector("#rf-done-btn");
+  const anotherBtn = successRoot.querySelector("#rf-another-btn");
 
   const gameSelectedBox = dialog.querySelector("#rf-game-selected");
   const gameThumb = dialog.querySelector("#rf-game-thumb");
@@ -808,8 +810,6 @@ export function initReportForm({
   }
 
   function renderSuccess(data, payload) {
-    form.hidden = true;
-    successPanel.hidden = false;
     successLinks.replaceChildren();
 
     const refixIssue = data?.issues?.refix;
@@ -860,13 +860,24 @@ export function initReportForm({
       );
     }
 
-    dialog.querySelector(".comm-dialog-body").scrollTop = 0;
+    if (thanksDialog) {
+      if (dialog.open) dialog.close();
+      if (typeof thanksDialog.showModal === "function") {
+        thanksDialog.showModal();
+      } else {
+        thanksDialog.setAttribute("open", "");
+      }
+    } else {
+      form.hidden = true;
+      successPanel.hidden = false;
+      dialog.querySelector(".comm-dialog-body").scrollTop = 0;
+    }
   }
 
   function resetForm(prefillGame) {
     form.reset();
     form.hidden = false;
-    successPanel.hidden = true;
+    if (!thanksDialog) successPanel.hidden = true;
     refixAttachments = { logs: [], screenshots: [], items: [] };
     bluestarAttachments = { logs: [], screenshots: [], items: [] };
     renderFileList(refixFileList, []);
@@ -962,6 +973,11 @@ export function initReportForm({
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) {
+        if (data?.error === "recent_game_report") {
+          submitErrorBox.textContent = tr("You already submitted a recent report for this game. Please try again later.");
+          submitErrorBox.hidden = false;
+          return;
+        }
         const msg = data?.error
           ? tr("Could not submit report: {0}", data.error)
           : tr("The community server returned an error ({0}).", String(res.status));
@@ -991,12 +1007,31 @@ export function initReportForm({
     if (dialog.open) dialog.close();
   }
 
+  function closeThanksModal() {
+    if (thanksDialog && thanksDialog.open) thanksDialog.close();
+  }
+
   dialog.addEventListener("close", () => {
-    if (lastTrigger && typeof lastTrigger.focus === "function") {
+    if ((!thanksDialog || !thanksDialog.open) && lastTrigger && typeof lastTrigger.focus === "function") {
       lastTrigger.focus();
       lastTrigger = null;
     }
   });
+
+  if (thanksDialog) {
+    thanksDialog.querySelectorAll("[data-close-thanks]").forEach((btn) => {
+      btn.addEventListener("click", closeThanksModal);
+    });
+    thanksDialog.addEventListener("click", (e) => {
+      if (e.target === thanksDialog) closeThanksModal();
+    });
+    thanksDialog.addEventListener("close", () => {
+      if (!dialog.open && lastTrigger && typeof lastTrigger.focus === "function") {
+        lastTrigger.focus();
+        lastTrigger = null;
+      }
+    });
+  }
 
   dialog.querySelectorAll("[data-close-dialog]").forEach((btn) => {
     btn.addEventListener("click", closeModal);
@@ -1006,8 +1041,18 @@ export function initReportForm({
     if (e.target === dialog) closeModal();
   });
 
-  doneBtn.addEventListener("click", closeModal);
-  anotherBtn.addEventListener("click", () => resetForm(null));
+  doneBtn.addEventListener("click", () => {
+    closeThanksModal();
+    closeModal();
+  });
+  anotherBtn.addEventListener("click", () => {
+    closeThanksModal();
+    resetForm(null);
+    if (typeof dialog.showModal === "function") dialog.showModal();
+    else dialog.setAttribute("open", "");
+    dialog.querySelector(".comm-dialog-body").scrollTop = 0;
+    gameSearchInput.focus();
+  });
 
   async function ensureVersions() {
     if (versionsLoaded) return;

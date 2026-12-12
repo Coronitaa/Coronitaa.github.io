@@ -21,12 +21,21 @@ const MAX_D1_DETAILS_CHARS = 12000;
 // In-isolate caches & write throttling to protect Cloudflare Free Tier / D1 row reads / GitHub API quota.
 const SUMMARY_CACHE_TTL_MS = 60 * 1000;
 const GAME_CACHE_TTL_MS = 30 * 1000;
+const GAME_COOLDOWN_SEC = 6 * 3600; // 1 report per 6 hours per game per IP
 const MAX_REPORTS_PER_IP_HOUR = 6;
-const MAX_REPORTS_PER_IP_APP_15M = 2;
 
 let summaryCache = null; // { expiresMs, data }
 const gameCache = new Map(); // appId -> { expiresMs, data }
-const ipWriteLog = new Map(); // ipKey -> number[] timestamps (sec)
+const ipWriteLog = new Map(); // ipKey -> { ts, appId }[]
+const cooldownMem = new Map(); // limitKey -> expiresSec
+
+const enc = new TextEncoder();
+async function hashLimitKey(salt, clientIp, appId) {
+  const bytes = new Uint8Array(
+    await crypto.subtle.digest("SHA-256", enc.encode(`${salt}:${clientIp}:${appId}`))
+  );
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
 
 export function clearCommunityCaches(appId = null) {
   summaryCache = null;
@@ -37,14 +46,9 @@ export function clearCommunityCaches(appId = null) {
 function checkWriteThrottle(clientIp, appId, now) {
   if (!clientIp || clientIp === "test-bypass") return;
   const hourCutoff = now - 3600;
-  const appCutoff = now - 900;
   const key = String(clientIp).slice(0, 64);
   const recent = (ipWriteLog.get(key) ?? []).filter((e) => e.ts > hourCutoff);
   if (recent.length >= MAX_REPORTS_PER_IP_HOUR) {
-    throw new CommunityError("rate_limited", 429);
-  }
-  const sameAppCount = recent.filter((e) => e.appId === appId && e.ts > appCutoff).length;
-  if (sameAppCount >= MAX_REPORTS_PER_IP_APP_15M) {
     throw new CommunityError("rate_limited", 429);
   }
   recent.push({ ts: now, appId });
@@ -53,6 +57,46 @@ function checkWriteThrottle(clientIp, appId, now) {
     for (const [k, list] of ipWriteLog.entries()) {
       if (!list.some((e) => e.ts > hourCutoff)) ipWriteLog.delete(k);
     }
+  }
+}
+
+async function checkAndRecordGameCooldown(env, clientIp, appId, now) {
+  if (!clientIp || clientIp === "test-bypass") return null;
+  const limitKey = await hashLimitKey(env.CODE_KEY || "coronas-community-v1", clientIp, appId);
+  const memExp = cooldownMem.get(limitKey) ?? 0;
+  if (memExp > now) throw new CommunityError("recent_game_report", 429);
+
+  try {
+    const row = await env.DB.prepare("SELECT expires FROM community_rate_limits WHERE key = ?").bind(limitKey).first();
+    if (row && Number(row.expires) > now) {
+      cooldownMem.set(limitKey, Number(row.expires));
+      throw new CommunityError("recent_game_report", 429);
+    }
+  } catch (e) {
+    if (e instanceof CommunityError) throw e;
+    // Non-fatal if table not migrated yet; memory guard still protects the isolate.
+  }
+  return limitKey;
+}
+
+export async function communityBanner(rawAppId) {
+  if (!/^\d{1,10}$/.test(String(rawAppId ?? ""))) throw new CommunityError("bad_app_id");
+  const appId = parseInt(rawAppId, 10);
+  if (appId < 1) throw new CommunityError("bad_app_id");
+  try {
+    const res = await fetch(`https://store.steampowered.com/api/appdetails?appids=${appId}&filters=basic`, {
+      headers: { "User-Agent": "coronas-community/1.0" },
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const entry = data?.[String(appId)];
+    const header = entry?.success ? entry?.data?.header_image : null;
+    if (typeof header === "string" && /^https:\/\/[a-z0-9.-]*steamstatic\.com\//i.test(header)) {
+      return header;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 
@@ -873,6 +917,7 @@ export async function communityGame(env, rawAppId) {
 
 export async function communityReport(env, body, now, clientIp = null) {
   const data = validateReportPayload(body);
+  const cooldownKey = await checkAndRecordGameCooldown(env, clientIp, data.app_id, now);
   checkWriteThrottle(clientIp, data.app_id, now);
   const id = crypto.randomUUID();
 
@@ -971,6 +1016,23 @@ export async function communityReport(env, body, now, clientIp = null) {
     ).bind(data.app_id, data.game_name, now, summary.totalReports, JSON.stringify(summary), now).run();
   } catch {
     // Non-fatal if pre-aggregated table has not been migrated yet.
+  }
+
+  // Record 6-hour per-game per-IP cooldown in D1 + isolate memory and prune expired entries.
+  if (cooldownKey) {
+    const exp = now + GAME_COOLDOWN_SEC;
+    cooldownMem.set(cooldownKey, exp);
+    try {
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM community_rate_limits WHERE expires <= ?").bind(now),
+        env.DB.prepare(
+          "INSERT INTO community_rate_limits (key, expires) VALUES (?, ?) " +
+          "ON CONFLICT(key) DO UPDATE SET expires = excluded.expires"
+        ).bind(cooldownKey, exp),
+      ]);
+    } catch {
+      // Non-fatal if table not migrated yet.
+    }
   }
 
   clearCommunityCaches(data.app_id);

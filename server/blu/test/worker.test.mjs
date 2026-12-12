@@ -312,4 +312,22 @@ test("validateReportPayload and POST /community/report validate fields and handl
   assert.equal(json.summary.bluestarScore, 100);
   assert.equal(json.summary.presetBreakdown.length, 1);
   assert.equal(json.summary.presetBreakdown[0].presetId, "cs-go-con-refix");
+
+  // Second report for the same appId from the same IP within 6 hours is rejected with recent_game_report (429).
+  const dupReq = new Request("https://refix-blu.coronitaa.workers.dev/community/report", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "https://coronas.studio" },
+    body: JSON.stringify({
+      appId: 570,
+      gameName: "Dota 2",
+      source: "own",
+      emulator: "refix_mixed",
+      refixVersion: "v2.4.0",
+      refixOutcome: "perfect",
+    }),
+  });
+  const dupRes = await worker.fetch(dupReq, { DB: db, SITE: "https://coronitaa.github.io", ADMIN_LOGIN: "Coronitaa" });
+  assert.equal(dupRes.status, 429);
+  const dupJson = await dupRes.json();
+  assert.equal(dupJson.error, "recent_game_report");
 });

@@ -73,6 +73,13 @@ CREATE TABLE IF NOT EXISTS community_game_stats (
 );
 CREATE INDEX IF NOT EXISTS community_game_stats_reports ON community_game_stats (total_reports DESC, last_reported DESC);
 
+-- Ephemeral 6-hour per-game per-IP cooldown (stores only SHA-256 hash, never raw IPs).
+CREATE TABLE IF NOT EXISTS community_rate_limits (
+  key     TEXT PRIMARY KEY,
+  expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS community_rate_limits_expires ON community_rate_limits (expires);
+
 CREATE TABLE IF NOT EXISTS community_issues (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   app_id       INTEGER NOT NULL,

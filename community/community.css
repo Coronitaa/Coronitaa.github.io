@@ -493,6 +493,9 @@
 .comm-dialog--report {
   width: min(880px, calc(100vw - 24px));
 }
+.comm-dialog--thanks {
+  width: min(560px, calc(100vw - 24px));
+}
 .comm-dialog::backdrop {
   background: rgba(10, 12, 18, 0.72);
 }

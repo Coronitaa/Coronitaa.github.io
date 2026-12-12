@@ -52,10 +52,16 @@ function getSteamHeaderUrl(appId) {
 
 function getSteamBannerCandidates(appId, primaryUrl) {
   const urls = [];
+  const workerUrl = getWorkerUrl();
   if (primaryUrl) urls.push(primaryUrl);
   urls.push(
     `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
-    `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`,
+    `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`
+  );
+  if (workerUrl) {
+    urls.push(`${workerUrl}/community/banner/${appId}`);
+  }
+  urls.push(
     `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/capsule_616x353.jpg`,
     `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/capsule_231x87.jpg`,
     `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/capsule_231x87.jpg`,
@@ -185,6 +191,7 @@ const detailAppIdEl = document.getElementById("detail-appid");
 const detailTitleEl = document.getElementById("detail-title");
 const detailBodyEl = document.getElementById("detail-body");
 const reportModal = document.getElementById("report-modal");
+const thanksModal = document.getElementById("thanks-modal");
 
 let detailLastTrigger = null;
 
@@ -264,6 +271,7 @@ function searchGamesForPicker(query, limit = 12) {
 
 const reportController = initReportForm({
   dialog: reportModal,
+  thanksDialog: thanksModal,
   getWorkerUrl,
   searchGames: searchGamesForPicker,
   getSteamHeaderUrl,
@@ -753,16 +761,21 @@ function renderGameDetailContent(rec, detailData, loadingIssues, issuesError) {
     setTimeout(() => { copyBtn.textContent = tr("Copy AppID"); }, 2000);
   });
 
-  getActions.append(openBsLink, copyBtn);
-  const getNote = el("p", "gd-get-note");
-  getNote.append(
-    document.createTextNode(tr("Opens this title directly in BlueStar Explore. If nothing happens, ")),
-    (() => {
-      const a = el("a", "", tr("install BlueStar first"));
-      a.href = "../bluestar/";
-      return a;
-    })(),
-    document.createTextNode(".")
+  const releaseLink = el("a", "btn btn--ghost", tr("Download latest release"));
+  releaseLink.href = "https://github.com/Coronitaa/BlueStar/releases/latest";
+  releaseLink.target = "_blank";
+  releaseLink.rel = "noopener noreferrer";
+
+  const msStoreLink = el("a", "btn btn--ghost", tr("Microsoft Store"));
+  msStoreLink.href = "https://apps.microsoft.com/detail/9N9HHDBXT4PW";
+  msStoreLink.target = "_blank";
+  msStoreLink.rel = "noopener noreferrer";
+
+  getActions.append(openBsLink, releaseLink, msStoreLink, copyBtn);
+  const getNote = el(
+    "p",
+    "gd-get-note",
+    tr("If BlueStar does not open automatically, download the latest release from GitHub or install it from the Microsoft Store, then paste the AppID into Explore.")
   );
   getBox.append(getActions, getNote);
   detailBodyEl.append(getBox);

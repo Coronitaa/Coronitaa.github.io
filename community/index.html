@@ -537,9 +537,22 @@
           </div>
         </fieldset>
       </form>
+    </div>
+  </div>
+</dialog>
 
-      <div id="rf-success-panel" class="rf-success" hidden>
-        <h3>Report submitted</h3>
+<!-- Thank You Confirmation Modal -->
+<dialog class="comm-dialog comm-dialog--thanks" id="thanks-modal" aria-labelledby="thanks-modal-title">
+  <div class="comm-dialog-shell">
+    <div class="comm-dialog-head">
+      <div class="comm-dialog-title-wrap">
+        <span class="comm-appid">Coronas Studio</span>
+        <h2 id="thanks-modal-title">Thank you for your report</h2>
+      </div>
+      <button type="button" class="comm-dialog-close" data-close-thanks aria-label="Close">Close</button>
+    </div>
+    <div class="comm-dialog-body">
+      <div id="rf-success-panel" class="rf-success">
         <p id="rf-success-msg"></p>
         <div id="rf-success-links" class="rf-success-links"></div>
         <div class="rf-actions">
