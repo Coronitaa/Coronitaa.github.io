@@ -87,9 +87,115 @@ export function threadMessageId(repo, issueNumber) {
   return `<issue-${repo.toLowerCase()}-${issueNumber}@coronas.studio>`;
 }
 
+// ---- HTML email builder (Coronas Studio Swiss-poster aesthetic) ----
+
+function escHtml(s) {
+  return String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function inlineMdToHtml(s) {
+  return escHtml(s)
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, '<code style="font-family:Consolas,monospace;font-size:13px;background:#e6e8e1;padding:1px 5px;border-radius:2px;">$1</code>');
+}
+
+function markdownToEmailHtml(md) {
+  const lines = String(md ?? "").split(/\r?\n/);
+  const out = [];
+  let inTable = false;
+  let inList = false;
+  let inCode = false;
+  let skipDetails = false;
+
+  const closeOpen = () => {
+    if (inTable) { out.push("</tbody></table>"); inTable = false; }
+    if (inList) { out.push("</ul>"); inList = false; }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i];
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("<details>")) { closeOpen(); skipDetails = true; out.push('<p style="margin:10px 0;font-size:13px;color:#4b505c;"><em>[Log adjunto disponible en el issue de GitHub]</em></p>'); continue; }
+    if (trimmed.startsWith("</details>")) { skipDetails = false; continue; }
+    if (skipDetails) continue;
+    if (trimmed.startsWith("```")) { inCode = !inCode; continue; }
+    if (inCode || trimmed === "---" || !trimmed) { continue; }
+    if (trimmed.startsWith("Submitted via ")) { continue; }
+
+    if (trimmed.startsWith("|")) {
+      if (/^\|[\s-:|]+\|$/.test(trimmed)) continue;
+      const cells = trimmed.slice(1, -1).split("|").map((c) => c.trim());
+      if (!inTable) {
+        if (inList) { out.push("</ul>"); inList = false; }
+        inTable = true;
+        out.push('<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:12px 0 18px;font-size:14px;">');
+        out.push("<thead><tr>" + cells.map((c) => `<th align="left" style="padding:8px 10px;border-bottom:2px solid #0a0c12;color:#0a0c12;font-weight:700;background:#f2f3ef;">${inlineMdToHtml(c)}</th>`).join("") + "</tr></thead><tbody>");
+      } else {
+        out.push("<tr>" + cells.map((c, idx) => `<td style="padding:8px 10px;border-bottom:1px solid #d8dad3;color:${idx === 0 ? "#0a0c12" : "#2b303a"};vertical-align:top;">${inlineMdToHtml(c)}</td>`).join("") + "</tr>");
+      }
+      continue;
+    }
+
+    closeOpen();
+    if (trimmed.startsWith("### ")) {
+      out.push(`<h3 style="margin:20px 0 8px;font-size:15px;font-weight:800;color:#0a0c12;">${inlineMdToHtml(trimmed.slice(4))}</h3>`);
+    } else if (trimmed.startsWith("## ")) {
+      out.push(`<h2 style="margin:0 0 12px;font-size:18px;font-weight:800;color:#0a0c12;">${inlineMdToHtml(trimmed.slice(3))}</h2>`);
+    } else if (trimmed.startsWith("- ")) {
+      if (!inList) { inList = true; out.push('<ul style="margin:8px 0 14px;padding-left:20px;color:#2b303a;font-size:14px;line-height:1.55;">'); }
+      out.push(`<li style="margin:4px 0;">${inlineMdToHtml(trimmed.slice(2))}</li>`);
+    } else if (trimmed.startsWith("> ")) {
+      out.push(`<p style="margin:10px 0;padding:10px 12px;background:#f2f3ef;border-left:3px solid #1f43ff;font-size:13px;color:#4b505c;">${inlineMdToHtml(trimmed.slice(2))}</p>`);
+    } else {
+      out.push(`<p style="margin:8px 0;font-size:14px;line-height:1.6;color:#2b303a;">${inlineMdToHtml(trimmed)}</p>`);
+    }
+  }
+  closeOpen();
+  return out.join("\n");
+}
+
+function wrapEmailLayout({ accent = "#1f43ff", eyebrow, title, introHtml, bodyHtml, ctaLabel, ctaUrl }) {
+  return `<!doctype html>
+<html lang="es">
+<body style="margin:0;padding:0;background:#f2f3ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0a0c12;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f3ef;padding:28px 16px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border:2px solid #0a0c12;border-top:8px solid ${accent};">
+          <tr>
+            <td style="padding:24px 28px 18px;border-bottom:1px solid #d8dad3;">
+              <div style="font-size:12px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:${accent};margin-bottom:6px;">${escHtml(eyebrow)}</div>
+              <h1 style="margin:0;font-size:22px;line-height:1.2;font-weight:800;color:#0a0c12;">${escHtml(title)}</h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 28px;">
+              ${introHtml}
+              ${ctaUrl ? `<div style="margin:20px 0 24px;"><a href="${escHtml(ctaUrl)}" style="display:inline-block;padding:12px 20px;background:${accent};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;border:2px solid #0a0c12;border-radius:2px;">${escHtml(ctaLabel || "Ver issue en GitHub")}</a></div>` : ""}
+              ${bodyHtml || ""}
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:16px 28px;background:#0a0c12;color:#d6dae3;font-size:12px;line-height:1.5;">
+              <strong style="color:#ffffff;">Corøna's Studios</strong> · Comunidad de ReFix y BlueStar<br>
+              Podés responder directamente a este correo (<span style="color:#d4ff3f;">issues@coronas.studio</span>) para agregar comentarios, logs o capturas al issue.
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
 // ---- Outbound Email via Resend ----
 
-export async function sendEmail(env, { to, subject, text, replyTo, inReplyTo, references }) {
+export async function sendEmail(env, { to, subject, text, html, replyTo, inReplyTo, references }) {
   const apiKey = typeof env.RESEND_API_KEY === "string" ? env.RESEND_API_KEY.trim() : "";
   if (!apiKey || !to) return { sent: false, reason: "unconfigured" };
   const headers = {};
@@ -107,6 +213,7 @@ export async function sendEmail(env, { to, subject, text, replyTo, inReplyTo, re
       reply_to: replyTo || "issues@coronas.studio",
       subject,
       text,
+      ...(html ? { html } : {}),
       ...(Object.keys(headers).length ? { headers } : {}),
     }),
   });
@@ -115,32 +222,34 @@ export async function sendEmail(env, { to, subject, text, replyTo, inReplyTo, re
 
 export async function sendIssueCreatedEmail(env, { to, repo, issueNumber, issueUrl, gameName, issueBody }) {
   if (!to || !env.RESEND_API_KEY) return;
-  const replyTo = await buildReplyAddress(env, repo, issueNumber);
+  const accent = repo === "BlueStar" ? "#006f68" : "#1f43ff";
   const subject = `[${repo} #${issueNumber}] ${gameName} - Reporte recibido`;
+  const tid = threadMessageId(repo, issueNumber);
+  const html = wrapEmailLayout({
+    accent,
+    eyebrow: `${repo} · Issue #${issueNumber}`,
+    title: `Recibimos tu reporte sobre ${gameName}`,
+    introHtml: `<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#2b303a;">Hola, gracias por tomarte el tiempo de reportar este problema. Ya creamos el issue <strong>#${issueNumber}</strong> en <strong>${escHtml(repo)}</strong> para darle seguimiento.</p><p style="margin:0;font-size:14px;line-height:1.55;color:#4b505c;">Te avisaremos por este mismo hilo cuando un desarrollador responda, cambie el estado del issue o se vincule un commit. Si querés sumar más datos o archivos, simplemente respondé este correo.</p>`,
+    ctaLabel: `Ver issue #${issueNumber} en GitHub`,
+    ctaUrl: issueUrl,
+    bodyHtml: `<div style="border-top:2px solid #0a0c12;padding-top:18px;margin-top:8px;">${markdownToEmailHtml(issueBody)}</div>`,
+  });
   const text = [
     `Hola,`,
     ``,
-    `Gracias por enviar tu reporte sobre ${gameName}. Creamos el siguiente issue en GitHub para darle seguimiento:`,
+    `Gracias por enviar tu reporte sobre ${gameName}. Creamos el issue #${issueNumber} en ${repo} para darle seguimiento:`,
+    `${issueUrl}`,
     ``,
-    `Enlace: ${issueUrl}`,
-    ``,
-    `Te avisaremos por este mismo correo cuando un desarrollador responda, cambie el estado del issue o se vincule un commit.`,
-    `Si querés agregar información, logs o capturas, podés responder directamente a este correo.`,
-    ``,
-    `--- Copia del reporte ---`,
-    ``,
-    issueBody,
-    ``,
-    `Saludos,`,
-    `Coronas Studio (issues@coronas.studio)`,
+    `Te avisaremos por este mismo correo cuando haya novedades. Podés responder directamente a este mensaje para agregar información o adjuntos.`,
   ].join("\n");
 
   await sendEmail(env, {
     to,
     subject,
     text,
-    replyTo,
-    references: threadMessageId(repo, issueNumber),
+    html,
+    replyTo: "issues@coronas.studio",
+    references: tid,
   }).catch(() => {});
 }
 
@@ -187,24 +296,24 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
 
     const author = payload.comment?.user?.login || "Desarrollador";
     const commentUrl = payload.comment?.html_url || payload.issue?.html_url;
-    const replyTo = await buildReplyAddress(env, repoName, issueNum);
     const tid = threadMessageId(repoName, issueNum);
+    const accent = repoName === "BlueStar" ? "#006f68" : "#1f43ff";
+    const html = wrapEmailLayout({
+      accent,
+      eyebrow: `${repoName} · Issue #${issueNum}`,
+      title: `Nueva respuesta en ${info.game_name}`,
+      introHtml: `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#2b303a;"><strong>${escHtml(author)}</strong> dejó un comentario en tu issue:</p><div style="padding:14px 16px;background:#f2f3ef;border:2px solid #0a0c12;font-size:14px;line-height:1.6;color:#0a0c12;">${markdownToEmailHtml(body)}</div>`,
+      ctaLabel: "Ver comentario en GitHub",
+      ctaUrl: commentUrl,
+    });
     await sendEmail(env, {
       to: info.contact_email,
       subject: `Re: [${repoName} #${issueNum}] ${info.game_name}`,
-      replyTo,
+      replyTo: "issues@coronas.studio",
       inReplyTo: tid,
       references: tid,
-      text: [
-        `Hola,`,
-        ``,
-        `${author} respondió en tu issue #${issueNum} (${info.game_name}):`,
-        ``,
-        body,
-        ``,
-        `Ver en GitHub: ${commentUrl}`,
-        `Podés responder directamente a este correo para contestar en el issue.`,
-      ].join("\n"),
+      html,
+      text: `Hola,\n\n${author} respondió en tu issue #${issueNum} (${info.game_name}):\n\n${body}\n\nVer en GitHub: ${commentUrl}`,
     });
     return { ok: true, notified: true };
   }
@@ -218,23 +327,25 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
     if (info?.app_id && typeof onCacheInvalidate === "function") await onCacheInvalidate(info.app_id);
     if (!info?.contact_email) return { ok: true, updated: true, notified: false };
 
-    const replyTo = await buildReplyAddress(env, repoName, issueNum);
     const tid = threadMessageId(repoName, issueNum);
     const stateEs = newState === "closed" ? "CERRADO" : "REABIERTO";
+    const accent = newState === "closed" ? "#13693f" : "#1f43ff";
+    const html = wrapEmailLayout({
+      accent,
+      eyebrow: `${repoName} · Issue #${issueNum}`,
+      title: `Tu issue cambió a: ${stateEs}`,
+      introHtml: `<p style="margin:0;font-size:15px;line-height:1.6;color:#2b303a;">El estado de tu reporte sobre <strong>${escHtml(info.game_name)}</strong> fue actualizado a <strong>${stateEs}</strong>.</p>`,
+      ctaLabel: `Ver issue #${issueNum} en GitHub`,
+      ctaUrl: payload.issue?.html_url,
+    });
     await sendEmail(env, {
       to: info.contact_email,
       subject: `Re: [${repoName} #${issueNum}] ${info.game_name} (${stateEs})`,
-      replyTo,
+      replyTo: "issues@coronas.studio",
       inReplyTo: tid,
       references: tid,
-      text: [
-        `Hola,`,
-        ``,
-        `El estado de tu issue #${issueNum} (${info.game_name}) cambió a: ${stateEs}.`,
-        `Ver en GitHub: ${payload.issue?.html_url}`,
-        ``,
-        `Si necesitás agregar algo, podés responder directamente a este correo.`,
-      ].join("\n"),
+      html,
+      text: `Hola,\n\nEl estado de tu issue #${issueNum} (${info.game_name}) cambió a: ${stateEs}.\nVer en GitHub: ${payload.issue?.html_url}`,
     });
     return { ok: true, updated: true, notified: true };
   }
@@ -253,24 +364,27 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
     for (const [issueNum, commits] of mentioned.entries()) {
       const info = await lookupReporterEmail(env, repoName, issueNum);
       if (!info?.contact_email) continue;
-      const replyTo = await buildReplyAddress(env, repoName, issueNum);
       const tid = threadMessageId(repoName, issueNum);
       const list = commits.map((c) => `- ${c.id}: ${c.message}\n  ${c.url}`).join("\n");
+      const listHtml = '<ul style="margin:12px 0 0;padding-left:20px;font-size:14px;line-height:1.6;">' +
+        commits.map((c) => `<li style="margin:6px 0;"><a href="${escHtml(c.url)}" style="color:#1f43ff;font-weight:700;font-family:Consolas,monospace;">${escHtml(c.id)}</a>: ${escHtml(c.message)}</li>`).join("") +
+        "</ul>";
+      const html = wrapEmailLayout({
+        accent: repoName === "BlueStar" ? "#006f68" : "#1f43ff",
+        eyebrow: `${repoName} · Issue #${issueNum}`,
+        title: `Cambios vinculados a ${info.game_name}`,
+        introHtml: `<p style="margin:0;font-size:15px;line-height:1.6;color:#2b303a;">Tu reporte fue referenciado en los siguientes commits:</p>${listHtml}`,
+        ctaLabel: `Ver último commit`,
+        ctaUrl: commits[0]?.url,
+      });
       await sendEmail(env, {
         to: info.contact_email,
         subject: `Re: [${repoName} #${issueNum}] ${info.game_name} - Referencia en commit`,
-        replyTo,
+        replyTo: "issues@coronas.studio",
         inReplyTo: tid,
         references: tid,
-        text: [
-          `Hola,`,
-          ``,
-          `Se referenció tu issue #${issueNum} (${info.game_name}) en los siguientes commits de ${repoName}:`,
-          ``,
-          list,
-          ``,
-          `Podés responder directamente a este correo si querés dejar un comentario.`,
-        ].join("\n"),
+        html,
+        text: `Hola,\n\nSe referenció tu issue #${issueNum} (${info.game_name}) en ${repoName}:\n\n${list}`,
       });
       notified++;
     }
@@ -380,10 +494,13 @@ export async function handleInboundEmail(message, env) {
     const expected = await replyTokenFor(env, repo, issueNumber);
     sigValid = expected === plusMatch[3].toLowerCase();
   } else {
+    const refHeaders = `${message.headers?.get("in-reply-to") ?? ""} ${message.headers?.get("references") ?? ""}`;
+    const refMatch = /<issue-(refix|bluestar)-(\d+)@coronas\.studio>/i.exec(refHeaders);
     const subjMatch = /\[(ReFix|BlueStar)\s*#(\d+)\]/i.exec(subject);
-    if (subjMatch) {
-      repo = subjMatch[1].toLowerCase() === "refix" ? "ReFix" : "BlueStar";
-      issueNumber = parseInt(subjMatch[2], 10);
+    const match = refMatch || subjMatch;
+    if (match) {
+      repo = match[1].toLowerCase() === "refix" ? "ReFix" : "BlueStar";
+      issueNumber = parseInt(match[2], 10);
     }
   }
 
