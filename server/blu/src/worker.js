@@ -9,8 +9,10 @@ import {
   communitySummary,
   adminCommunityStats,
   adminCommunityReports,
+  adminCommunityReviews,
   adminDeleteReport,
   adminSetIssueState,
+  adminSetReviewStatus,
   adminClearCooldowns,
   MAX_REPORT_BODY,
 } from "./community.js";
@@ -484,6 +486,9 @@ async function admin(request, env, url, now) {
   // Community moderation endpoints
   if (p === "/admin/community/stats" && m === "GET") return adminCommunityStats(env, now);
   if (p === "/admin/community/reports" && m === "GET") return adminCommunityReports(env, url);
+  if (p === "/admin/community/reviews" && m === "GET") return adminCommunityReviews(env, url, now);
+  const revStatus = /^\/admin\/community\/reviews\/([0-9a-f-]{10,64})\/status$/.exec(p);
+  if (revStatus && m === "POST") return adminSetReviewStatus(env, revStatus[1], await readJson(request));
   const delRep = /^\/admin\/community\/reports\/([0-9a-f-]{10,64})$/.exec(p);
   if (delRep && m === "DELETE") {
     const out = await adminDeleteReport(env, delRep[1], now);

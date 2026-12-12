@@ -16,16 +16,13 @@
 
 <main id="login" class="login" hidden>
   <div class="login-card">
-    <p class="login-brand">BlueStar <span>admin</span></p>
-    <h1>Acceso del administrador</h1>
-    <p class="lead">Aquí se edita el catálogo de juegos y se gestionan las membresías BLU. Solo entra la cuenta de GitHub del administrador.</p>
+    <p class="login-brand">Corøna's Studios <span>admin</span></p>
+    <h1>Acceso</h1>
     <p id="login-error" class="error" role="alert" hidden></p>
     <div class="row">
-      <a id="login-github" class="btn btn-primary" href="#">Entrar con GitHub</a>
-      <button type="button" id="local-mode" class="btn btn-quiet" hidden>Probar el catálogo en local, sin GitHub</button>
+      <a id="login-github" class="btn btn-primary" href="#">Iniciar sesión con GitHub</a>
+      <button type="button" id="local-mode" class="btn btn-quiet" hidden>Modo local</button>
     </div>
-    <p class="hint">GitHub pide permiso <code>public_repo</code> para publicar el catálogo en <code>Coronitaa/Coronitaa.github.io</code>.
-      El token se queda en esta pestaña y se borra al salir o al cerrarla.</p>
   </div>
 </main>
 
@@ -34,6 +31,7 @@
     <p class="nav-brand">Corøna's Studios <span>admin</span></p>
     <ul class="nav-list">
       <li><a href="#/comunidad" data-view="community">Comunidad</a></li>
+      <li><a href="#/resenas" data-view="reviews">Reseñas</a></li>
       <li><a href="#/membresias" data-view="blu">Membresías BLU</a></li>
       <li><a href="#/catalogo" data-view="catalog">Juegos curados</a></li>
       <li><a href="#/ajustes" data-view="settings">Ajustes</a></li>
@@ -47,6 +45,7 @@
 
   <main class="stage">
     <section id="view-community" class="view" aria-label="Comunidad y reportes" hidden></section>
+    <section id="view-reviews" class="view" aria-label="Reseñas y satisfacción" hidden></section>
     <section id="view-catalog" class="view" aria-label="Catálogo" hidden>
       <div id="app" class="app">
         <aside class="games" aria-label="Juegos del catálogo">

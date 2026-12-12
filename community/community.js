@@ -230,10 +230,11 @@ function searchGamesForPicker(query, limit = 12) {
   for (const [appId, curated] of state.curatedMap.entries()) {
     const idStr = String(appId);
     const lower = curated.name.toLowerCase();
+    const kwMatch = Array.isArray(curated.keywords) && curated.keywords.some((kw) => String(kw).toLowerCase().includes(q));
     if (isDigits && idStr === q) pushMatch(appId, curated.name, 0);
     else if (isDigits && idStr.startsWith(q)) pushMatch(appId, curated.name, 1);
     else if (lower.startsWith(q)) pushMatch(appId, curated.name, 2);
-    else if (lower.includes(q)) pushMatch(appId, curated.name, 3);
+    else if (lower.includes(q) || kwMatch) pushMatch(appId, curated.name, 3);
   }
   for (const [appId, summary] of state.summaryMap.entries()) {
     const idStr = String(appId);
@@ -422,9 +423,10 @@ function buildFilteredList() {
     if (sort === "fixed" && !summary?.recentlyFixed) return false;
 
     if (q) {
+      const kwMatch = Array.isArray(curated?.keywords) && curated.keywords.some((kw) => String(kw).toLowerCase().includes(q));
       if (isDigits) {
-        if (!String(appId).includes(q) && !name.toLowerCase().includes(q)) return false;
-      } else if (!name.toLowerCase().includes(q)) {
+        if (!String(appId).includes(q) && !name.toLowerCase().includes(q) && !kwMatch) return false;
+      } else if (!name.toLowerCase().includes(q) && !kwMatch) {
         return false;
       }
     }

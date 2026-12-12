@@ -1200,3 +1200,89 @@ export async function adminClearCooldowns(env) {
   } catch { /* ignore */ }
   return { ok: true };
 }
+
+const REVIEW_STATUSES = new Set(["pending", "approved", "dismissed"]);
+
+export async function adminCommunityReviews(env, url, now) {
+  const q = (url.searchParams.get("q") ?? "").trim().slice(0, 100);
+  const status = (url.searchParams.get("status") ?? "").trim();
+  const period = (url.searchParams.get("period") ?? "").trim();
+  const ratingFilter = parseInt(url.searchParams.get("rating") ?? "", 10);
+  const limit = Math.min(Math.max(parseInt(url.searchParams.get("limit") ?? "60", 10) || 60, 1), 150);
+  const offset = Math.max(parseInt(url.searchParams.get("offset") ?? "0", 10) || 0, 0);
+
+  // Compute time-window satisfaction averages (app satisfaction, independent of game outcome).
+  const avgQuery = async (sinceSec) => {
+    const sql = sinceSec > 0
+      ? "SELECT AVG(rating) avg, COUNT(rating) cnt FROM community_reports WHERE rating IS NOT NULL AND created >= ?"
+      : "SELECT AVG(rating) avg, COUNT(rating) cnt FROM community_reports WHERE rating IS NOT NULL";
+    const row = sinceSec > 0
+      ? await env.DB.prepare(sql).bind(sinceSec).first()
+      : await env.DB.prepare(sql).first();
+    return {
+      avg: row?.cnt ? Math.round(Number(row.avg) * 100) / 100 : null,
+      count: Number(row?.cnt ?? 0),
+    };
+  };
+
+  const pendingRow = await env.DB.prepare(
+    "SELECT COUNT(*) n FROM community_reports WHERE (rating IS NOT NULL OR (suggestion IS NOT NULL AND TRIM(suggestion) != '')) AND COALESCE(review_status, 'pending') = 'pending'"
+  ).first();
+
+  const [overall, recent7d, month30d, quarter90d, year365d] = await Promise.all([
+    avgQuery(0),
+    avgQuery(now - 7 * 86400),
+    avgQuery(now - 30 * 86400),
+    avgQuery(now - 90 * 86400),
+    avgQuery(now - 365 * 86400),
+  ]);
+
+  const where = ["(rating IS NOT NULL OR (suggestion IS NOT NULL AND TRIM(suggestion) != ''))"];
+  const params = [];
+  if (REVIEW_STATUSES.has(status)) {
+    where.push("COALESCE(review_status, 'pending') = ?");
+    params.push(status);
+  }
+  const periodDays = { "7d": 7, "30d": 30, "90d": 90, "365d": 365 }[period];
+  if (periodDays) {
+    where.push("created >= ?");
+    params.push(now - periodDays * 86400);
+  }
+  if (Number.isInteger(ratingFilter) && ratingFilter >= 1 && ratingFilter <= 5) {
+    where.push("rating = ?");
+    params.push(ratingFilter);
+  }
+  if (q) {
+    const like = `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+    where.push("(COALESCE(suggestion, '') LIKE ? ESCAPE '\\' OR game_name LIKE ? ESCAPE '\\' OR COALESCE(contact_github, '') LIKE ? ESCAPE '\\' OR COALESCE(contact_email, '') LIKE ? ESCAPE '\\')");
+    params.push(like, like, like, like);
+  }
+
+  const rows = (await env.DB.prepare(
+    `SELECT id, app_id, game_name, created, source, emulator, refix_version, bluestar_version, rating, suggestion, contact_github, contact_email, COALESCE(review_status, 'pending') AS review_status ` +
+    `FROM community_reports WHERE ${where.join(" AND ")} ORDER BY created DESC LIMIT ? OFFSET ?`
+  ).bind(...params, limit + 1, offset).all()).results ?? [];
+
+  return {
+    averages: {
+      overall,
+      recent7d,
+      month30d,
+      quarter90d,
+      year365d,
+      pendingCount: Number(pendingRow?.n ?? 0),
+    },
+    items: rows.slice(0, limit),
+    hasMore: rows.length > limit,
+    nextOffset: rows.length > limit ? offset + limit : null,
+  };
+}
+
+export async function adminSetReviewStatus(env, reportId, body) {
+  const status = String(body?.status ?? "").trim();
+  if (!REVIEW_STATUSES.has(status)) throw new CommunityError("bad_request");
+  const existing = await env.DB.prepare("SELECT id FROM community_reports WHERE id = ?").bind(reportId).first();
+  if (!existing) throw new CommunityError("not_found", 404);
+  await env.DB.prepare("UPDATE community_reports SET review_status = ? WHERE id = ?").bind(status, reportId).run();
+  return { ok: true, id: reportId, review_status: status };
+}

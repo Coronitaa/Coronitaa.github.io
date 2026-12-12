@@ -4,6 +4,7 @@ import { fetchSteamGame, fetchBuilds, buildOnDate, fetchReFixMods, fetchReFixVer
 import { h, fill } from './dom.js';
 import { createBluView, WORKER_BASE } from './blu.js';
 import { createCommunityAdminView } from './community-admin.js';
+import { createReviewsAdminView } from './reviews-admin.js';
 
 // Refuse to run inside a frame (CSP frame-ancestors cannot be set from a <meta> tag).
 if (window.top !== window.self) throw new Error('framed');
@@ -41,7 +42,7 @@ function toast(msg) {
 
 const DENIED = 'Acceso denegado: esta cuenta de GitHub no es la del administrador.';
 const HASH_ERRORS = { forbidden: DENIED, access_denied: 'Cancelaste el acceso en GitHub.' };
-const VIEWS = { comunidad: 'community', catalogo: 'catalog', membresias: 'blu', ajustes: 'settings' };
+const VIEWS = { comunidad: 'community', resenas: 'reviews', catalogo: 'catalog', membresias: 'blu', ajustes: 'settings' };
 
 const blu = createBluView({
   root: $('view-blu'),
@@ -52,6 +53,13 @@ const blu = createBluView({
 
 const communityAdmin = createCommunityAdminView({
   root: $('view-community'),
+  getToken: () => state.token,
+  onUnauthorized: () => signOut('La sesión de GitHub ya no es válida. Entra de nuevo.'),
+  toast: (m) => toast(m),
+});
+
+const reviewsAdmin = createReviewsAdminView({
+  root: $('view-reviews'),
   getToken: () => state.token,
   onUnauthorized: () => signOut('La sesión de GitHub ya no es válida. Entra de nuevo.'),
   toast: (m) => toast(m),
@@ -109,6 +117,7 @@ function signOut(message) {
   state.token = null;
   blu.reset();
   communityAdmin.reset();
+  reviewsAdmin.reset();
   showLogin(message);
 }
 
@@ -121,6 +130,7 @@ function route() {
     if (a.dataset.view === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   if (name === 'community') communityAdmin.show();
+  if (name === 'reviews') reviewsAdmin.show();
   if (name === 'blu') blu.show();
   if (name === 'settings') {
     $('set-user').textContent = state.user;
@@ -243,6 +253,24 @@ $('add-form').addEventListener('submit', (e) => {
 
 // ── Editor ─────────────────────────────────────────────────────────────────
 
+function keywordsField(g) {
+  const id = nextId('kw');
+  const input = h('input', {
+    id,
+    value: Array.isArray(g.keywords) ? g.keywords.join(', ') : '',
+    placeholder: 'Ej.: csgo, counter, cs 1.6, shooter',
+    oninput: (e) => {
+      const list = [...new Set(e.target.value.split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 30);
+      if (list.length) g.keywords = list; else delete g.keywords;
+      changed();
+    },
+  });
+  return h('div', { class: 'field wide' },
+    h('label', { for: id, text: 'Palabras clave para búsqueda en el catálogo' }),
+    input,
+    h('p', { class: 'hint', text: 'Separadas por comas. Permite encontrar este juego en Comunidad y en el buscador por apodos o abreviaturas.' }));
+}
+
 /** A labelled input bound to obj[key]. Changes update state without re-rendering, so focus stays put. */
 function field(label, obj, key, opts = {}) {
   const id = nextId('f');
@@ -334,6 +362,7 @@ function renderEditor() {
       field('Editor', g, 'publisher'),
       dateField('Fecha de lanzamiento', g, 'releaseDateUtc'),
       tagEditor(g),
+      keywordsField(g),
       field('Descripción', g, 'description', { multiline: true, wide: true, trim: false })),
     h('div', { class: 'section-head' }, h('h2', { text: 'Builds del juego' })),
     buildsSection(g),

@@ -35,6 +35,8 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
     source: '',
     hasIssue: false,
     hasSuggestion: false,
+    sortBy: 'created',
+    sortDir: 'desc',
     items: [],
     nextOffset: null,
     stats: null,
@@ -238,6 +240,36 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
         h('div', { class: 'actions', style: 'margin-top: 14px;' }, deleteBtn)));
   }
 
+  function toggleSort(col) {
+    if (s.sortBy === col) s.sortDir = s.sortDir === 'asc' ? 'desc' : 'asc';
+    else { s.sortBy = col; s.sortDir = col === 'created' ? 'desc' : 'asc'; }
+    render();
+  }
+
+  function sortHeader(label, col, cls = '') {
+    const active = s.sortBy === col;
+    const arrow = active ? (s.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+    return h('th', { scope: 'col', class: cls, 'aria-sort': active ? (s.sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
+      h('button', { type: 'button', class: `th-sort${active ? ' is-sorted' : ''}`, text: label + arrow, onclick: () => toggleSort(col) }));
+  }
+
+  function sortedItems() {
+    const dir = s.sortDir === 'asc' ? 1 : -1;
+    return [...s.items].sort((a, b) => {
+      switch (s.sortBy) {
+        case 'game': return String(a.game_name || '').localeCompare(String(b.game_name || '')) * dir;
+        case 'outcome': return String(a.refix_outcome || a.bluestar_outcome || '').localeCompare(String(b.refix_outcome || b.bluestar_outcome || '')) * dir;
+        case 'emulator': return `${a.emulator || ''} ${a.refix_version || ''}`.localeCompare(`${b.emulator || ''} ${b.refix_version || ''}`) * dir;
+        case 'issue': {
+          const ai = (a.refix_issue_url || a.bluestar_issue_url || a.issues?.length) ? 1 : 0;
+          const bi = (b.refix_issue_url || b.bluestar_issue_url || b.issues?.length) ? 1 : 0;
+          return (ai - bi) * dir;
+        }
+        default: return ((a.created ?? 0) - (b.created ?? 0)) * dir;
+      }
+    });
+  }
+
   function row(r) {
     const open = s.open.has(r.id);
     const panelId = `rep-${r.id.slice(0, 12)}`;
@@ -256,10 +288,9 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
         }), h('div', { class: 'mono hint-inline', text: `AppID ${r.app_id}${r.preset_name ? ` · ${r.preset_name}` : ''}` })),
         h('td', {}, h('span', { class: `state state-${out.key}`, text: out.label })),
         h('td', { class: 'mono', text: `${EMULATOR_LABELS[r.emulator] ?? r.emulator}${r.refix_version ? ` ${r.refix_version}` : ''}` }),
-        h('td', { class: 'num', text: r.rating ? `${r.rating}/5` : '–' }),
         h('td', { text: hasIss ? 'Sí' : '–' }),
         h('td', { text: fmtDateTime(r.created) })),
-      open ? h('tr', { class: 'detail-row', id: panelId }, h('td', { colspan: 6 }, detail(r))) : null,
+      open ? h('tr', { class: 'detail-row', id: panelId }, h('td', { colspan: 5 }, detail(r))) : null,
     ];
   }
 
@@ -280,9 +311,13 @@ export function createCommunityAdminView({ root, getToken, onUnauthorized, toast
     return h('div', { class: `tbl-wrap${s.loading ? ' is-loading' : ''}`, 'aria-busy': String(s.loading) },
       h('table', { class: 'tbl' },
         h('thead', {}, h('tr', {}, [
-          ['Juego'], ['Resultado'], ['Emulador / Ver.'], ['Nota', 'num'], ['Issue'], ['Fecha'],
-        ].map(([t, c]) => h('th', { scope: 'col', text: t, class: c })))),
-        h('tbody', {}, s.items.flatMap(row))),
+          sortHeader('Juego', 'game'),
+          sortHeader('Resultado', 'outcome'),
+          sortHeader('Emulador / Ver.', 'emulator'),
+          sortHeader('Issue', 'issue'),
+          sortHeader('Fecha', 'created'),
+        ])),
+        h('tbody', {}, sortedItems().flatMap(row))),
       s.nextOffset != null ? h('div', { class: 'more' }, h('button', {
         type: 'button', class: 'btn', text: s.loading ? 'Cargando…' : 'Cargar más', disabled: s.loading, onclick: () => load({ more: true }),
       })) : null);

@@ -60,7 +60,7 @@ function stateOf(l) {
 
 /** @param ctx {root, getToken(): string|null, onUnauthorized(), toast(msg)} */
 export function createBluView({ root, getToken, onUnauthorized, toast }) {
-  const s = { q: '', src: '', stFilter: '', items: [], next: null, stats: null, loading: false, error: null, open: new Set(), seq: 0 };
+  const s = { q: '', src: '', stFilter: '', sortBy: 'created', sortDir: 'desc', items: [], next: null, stats: null, loading: false, error: null, open: new Set(), seq: 0 };
   let searchTimer = 0;
 
   async function api(path, { method = 'GET', body } = {}) {
@@ -247,12 +247,43 @@ export function createBluView({ root, getToken, onUnauthorized, toast }) {
           h('button', { type: 'button', class: 'btn', text: 'Limpiar filtros', onclick: () => { s.src = ''; s.stFilter = ''; render(); } }),
           s.next ? h('button', { type: 'button', class: 'btn', text: 'Cargar más', disabled: s.loading, onclick: () => load({ more: true }) }) : null));
     }
+    const toggleSort = (col) => {
+      if (s.sortBy === col) s.sortDir = s.sortDir === 'asc' ? 'desc' : 'asc';
+      else { s.sortBy = col; s.sortDir = ['expires', 'paid', 'devices', 'created'].includes(col) ? 'desc' : 'asc'; }
+      render();
+    };
+    const sortHeader = (label, col, cls = '') => {
+      const active = s.sortBy === col;
+      const arrow = active ? (s.sortDir === 'asc' ? ' ▲' : ' ▼') : '';
+      return h('th', { scope: 'col', class: cls, 'aria-sort': active ? (s.sortDir === 'asc' ? 'ascending' : 'descending') : 'none' },
+        h('button', { type: 'button', class: `th-sort${active ? ' is-sorted' : ''}`, text: label + arrow, onclick: () => toggleSort(col) }));
+    };
+    const dir = s.sortDir === 'asc' ? 1 : -1;
+    const sorted = [...shown].sort((a, b) => {
+      switch (s.sortBy) {
+        case 'token': return tokenLabel(a).localeCompare(tokenLabel(b)) * dir;
+        case 'state': return stateOf(a).label.localeCompare(stateOf(b).label) * dir;
+        case 'expires': return ((a.expires ?? 0) - (b.expires ?? 0)) * dir;
+        case 'source': return sourceLabel(a).localeCompare(sourceLabel(b)) * dir;
+        case 'paid': return (((a.paid_usd_cents ?? 0) * 1000 + (a.paid_ars_cents ?? 0)) - ((b.paid_usd_cents ?? 0) * 1000 + (b.paid_ars_cents ?? 0))) * dir;
+        case 'note': return String(a.note || '').localeCompare(String(b.note || '')) * dir;
+        case 'devices': return ((a.devices?.length ?? 0) - (b.devices?.length ?? 0)) * dir;
+        default: return ((a.created ?? 0) - (b.created ?? 0)) * dir;
+      }
+    });
     return h('div', { class: `tbl-wrap${s.loading ? ' is-loading' : ''}`, 'aria-busy': String(s.loading) },
       h('table', { class: 'tbl' },
         h('thead', {}, h('tr', {}, [
-          ['Token'], ['Estado'], ['Caduca'], ['Restan', 'num'], ['Plataforma', 'col-src'], ['Pagado', 'num'], ['Nota', 'col-note'], ['Disp.', 'num'],
-        ].map(([t, c]) => h('th', { scope: 'col', text: t, class: c })))),
-        h('tbody', {}, shown.flatMap(row))),
+          sortHeader('Token', 'token'),
+          sortHeader('Estado', 'state'),
+          sortHeader('Caduca', 'expires'),
+          sortHeader('Restan', 'expires', 'num'),
+          sortHeader('Plataforma', 'source', 'col-src'),
+          sortHeader('Pagado', 'paid', 'num'),
+          sortHeader('Nota', 'note', 'col-note'),
+          sortHeader('Disp.', 'devices', 'num'),
+        ])),
+        h('tbody', {}, sorted.flatMap(row))),
       s.error ? h('p', { class: 'error pad', role: 'alert', text: s.error }) : null,
       s.next ? h('div', { class: 'more' }, h('button', {
         type: 'button', class: 'btn', text: s.loading ? 'Cargando…' : 'Cargar más', disabled: s.loading, onclick: () => load({ more: true }),

@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS community_reports (
   contact_github        TEXT,
   contact_email         TEXT,
   refix_issue_url       TEXT,
-  bluestar_issue_url    TEXT
+  bluestar_issue_url    TEXT,
+  review_status         TEXT NOT NULL DEFAULT 'pending' -- pending | approved | dismissed
 );
 CREATE INDEX IF NOT EXISTS community_reports_app_created ON community_reports (app_id, created);
 CREATE INDEX IF NOT EXISTS community_reports_created ON community_reports (created);

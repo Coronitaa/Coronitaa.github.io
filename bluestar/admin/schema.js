@@ -236,6 +236,10 @@ export function validateCatalog(input) {
       if (tags.length !== g.tagIds.length) { errors.push(`juego ${appId}: tags inválidos o repetidos`); continue; }
       out.tagIds = tags;
     }
+    if (Array.isArray(g.keywords) && g.keywords.length) {
+      const kws = [...new Set(g.keywords.map((k) => clean(k, 60)).filter(Boolean))].slice(0, 30);
+      if (kws.length) out.keywords = kws;
+    }
 
     const presets = [];
     const ids = new Set();
