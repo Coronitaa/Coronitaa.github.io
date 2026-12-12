@@ -3,6 +3,9 @@ window.SITE_CONFIG = {
   // BLU Worker base URL. TODO(owner): replace <account> with the Cloudflare account subdomain after deploying.
   workerUrl: "https://refix-blu.blufix.workers.dev",
 
+  // BlueStar public stats & newly-supported games feed Worker.
+  bluestarApiUrl: "https://bluestar-api-worker.blustar.workers.dev",
+
   // Where a buyer writes if the payment went through but the code was lost. TODO(owner): email or link.
   contact: "",
 

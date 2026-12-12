@@ -39,8 +39,29 @@ function getWorkerUrl() {
   return raw.replace(/\/+$/, "");
 }
 
+function getBluestarApiUrl() {
+  const raw = window.SITE_CONFIG && typeof window.SITE_CONFIG.bluestarApiUrl === "string"
+    ? window.SITE_CONFIG.bluestarApiUrl.trim()
+    : "https://bluestar-api-worker.blustar.workers.dev";
+  return raw.replace(/\/+$/, "");
+}
+
 function getSteamHeaderUrl(appId) {
-  return `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
+  return `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`;
+}
+
+function getSteamBannerCandidates(appId, primaryUrl) {
+  const urls = [];
+  if (primaryUrl) urls.push(primaryUrl);
+  urls.push(
+    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
+    `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/header.jpg`,
+    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/capsule_616x353.jpg`,
+    `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appId}/capsule_231x87.jpg`,
+    `https://cdn.cloudflare.steamstatic.com/steam/apps/${appId}/capsule_231x87.jpg`,
+    `https://cdn.akamai.steamstatic.com/steam/apps/${appId}/header.jpg`
+  );
+  return [...new Set(urls)];
 }
 
 function el(tag, className, text) {
@@ -60,14 +81,22 @@ function formatNumber(n) {
 
 function buildHeaderMedia(game, wrapperClass) {
   const wrap = el("div", wrapperClass);
+  const candidates = getSteamBannerCandidates(game.appId, game.headerImageUrl);
+  let idx = 0;
   const img = document.createElement("img");
-  img.src = game.headerImageUrl || getSteamHeaderUrl(game.appId);
+  img.src = candidates[idx];
   img.alt = game.name;
   img.width = 460;
   img.height = 215;
   img.loading = "lazy";
   img.decoding = "async";
+  img.referrerPolicy = "no-referrer";
   img.addEventListener("error", () => {
+    idx += 1;
+    if (idx < candidates.length) {
+      img.src = candidates[idx];
+      return;
+    }
     img.remove();
     const fb = el("div", "comm-card-fallback");
     fb.append(document.createTextNode(game.name), el("span", "", `AppID ${game.appId}`));
@@ -114,6 +143,8 @@ const state = {
   exploreIndex: [], // Array of [appId, name]
   exploreLoaded: false,
   curatedMap: new Map(), // appId -> catalog.json game object
+  recentSupportMap: new Map(), // appId -> { appId, name, headerImageUrl, rank }
+  mostPlayedMap: new Map(), // appId -> { appId, name, headerImageUrl, rank }
   summaryMap: new Map(), // appId -> Worker game summary
   recentlyFixed: [],
   totalReports: 0,
@@ -160,12 +191,16 @@ let detailLastTrigger = null;
 function getGameRecord(appId, fallbackName) {
   const id = Number(appId);
   const curated = state.curatedMap.get(id) || null;
+  const recent = state.recentSupportMap.get(id) || null;
+  const played = state.mostPlayedMap.get(id) || null;
   const summary = state.summaryMap.get(id) || null;
   return {
     appId: id,
-    name: curated?.name || summary?.gameName || fallbackName || `AppID ${id}`,
-    headerImageUrl: curated?.headerImageUrl || null,
+    name: curated?.name || summary?.gameName || recent?.name || played?.name || fallbackName || `AppID ${id}`,
+    headerImageUrl: curated?.headerImageUrl || recent?.headerImageUrl || played?.headerImageUrl || null,
     curated,
+    recentSupport: recent,
+    mostPlayed: played,
     summary
   };
 }
@@ -242,7 +277,12 @@ const reportController = initReportForm({
 function updateHeroStats() {
   const indexCount = state.exploreLoaded
     ? state.exploreIndex.length
-    : state.curatedMap.size;
+    : new Set([
+        ...state.curatedMap.keys(),
+        ...state.recentSupportMap.keys(),
+        ...state.mostPlayedMap.keys(),
+        ...state.summaryMap.keys()
+      ]).size;
 
   if (!state.exploreLoaded && !state.workerLoaded) {
     heroStatsEl.textContent = tr("Loading game index and community reports...");
@@ -407,6 +447,28 @@ function buildFilteredList() {
     }
   }
 
+  // 2b. Add recently-added support games from BlueStar feed
+  if (!needsOnlyReported && status !== "curated") {
+    for (const [appId, rec] of state.recentSupportMap.entries()) {
+      if (seen.has(appId)) continue;
+      if (matchesFilter(appId, rec.name, null, null)) {
+        items.push({ appId, name: rec.name, summary: null, curated: null, recentSupport: rec });
+      }
+      seen.add(appId);
+    }
+  }
+
+  // 2c. Add most-played & trending BlueStar games
+  if (!needsOnlyReported && status !== "curated") {
+    for (const [appId, played] of state.mostPlayedMap.entries()) {
+      if (seen.has(appId)) continue;
+      if (matchesFilter(appId, played.name, null, null)) {
+        items.push({ appId, name: played.name, summary: null, curated: null, mostPlayed: played });
+      }
+      seen.add(appId);
+    }
+  }
+
   // 3. Add explore index games when allowed by filters
   if (!needsOnlyReported && status !== "curated" && state.exploreLoaded) {
     if (q) {
@@ -472,10 +534,18 @@ function buildFilteredList() {
       return a.name.localeCompare(b.name);
     }
 
-    // Default: community priority (reported first, then curated, then Steam index)
+    // Default: community priority (reported -> curated -> recently added support -> most played in BlueStar -> Steam index)
     if ((bRep > 0) !== (aRep > 0)) return bRep > 0 ? 1 : -1;
     if (bRep !== aRep) return bRep - aRep;
     if (bCur !== aCur) return bCur - aCur;
+    const aRec = state.recentSupportMap.get(a.appId);
+    const bRec = state.recentSupportMap.get(b.appId);
+    if (!!bRec !== !!aRec) return bRec ? 1 : -1;
+    if (aRec && bRec && aRec.rank !== bRec.rank) return aRec.rank - bRec.rank;
+    const aPop = state.mostPlayedMap.get(a.appId);
+    const bPop = state.mostPlayedMap.get(b.appId);
+    if (!!bPop !== !!aPop) return bPop ? 1 : -1;
+    if (aPop && bPop && aPop.rank !== bPop.rank) return aPop.rank - bPop.rank;
     if (bScore !== aScore) return bScore - aScore;
     return a.appId - b.appId;
   });
@@ -573,6 +643,10 @@ function renderCatalog() {
     }
     if (item.curated && item.summary && item.summary.totalReports > 0) {
       meta.append(el("span", "comm-card-curated-tag", tr("BlueStar curated")));
+    } else if (!item.curated && state.recentSupportMap.has(item.appId)) {
+      meta.append(el("span", "comm-card-curated-tag", tr("Recent support")));
+    } else if (!item.curated && state.mostPlayedMap.has(item.appId)) {
+      meta.append(el("span", "", tr("Popular in BlueStar")));
     }
     if (meta.childNodes.length) {
       body.append(meta);
@@ -1040,9 +1114,71 @@ gameModal.addEventListener("close", () => {
   }
 });
 
-// Boot: load fast curated catalog + Worker summary immediately; defer 6.2 MB Steam explore index until needed.
+async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadBluestarFeeds() {
+  const cacheKey = "coronas_bs_feeds_v1";
+  const TTL_MS = 15 * 60 * 1000;
+  const applyFeeds = (addedList, playedList) => {
+    state.recentSupportMap.clear();
+    state.mostPlayedMap.clear();
+    (addedList || []).forEach((g, idx) => {
+      const id = Number(g?.appId);
+      if (!id || !g?.name || state.recentSupportMap.has(id)) return;
+      state.recentSupportMap.set(id, { appId: id, name: String(g.name), headerImageUrl: g.headerImageUrl || null, rank: idx });
+    });
+    (playedList || []).forEach((g, idx) => {
+      const id = Number(g?.appId);
+      if (!id || !g?.name || state.mostPlayedMap.has(id)) return;
+      state.mostPlayedMap.set(id, { appId: id, name: String(g.name), headerImageUrl: g.headerImageUrl || null, rank: idx });
+    });
+  };
+
+  try {
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      const cached = JSON.parse(raw);
+      if (cached && Date.now() - cached.ts < TTL_MS && (cached.added?.length || cached.played?.length)) {
+        applyFeeds(cached.added, cached.played);
+        return;
+      }
+    }
+  } catch { /* ignore storage errors */ }
+
+  const base = getBluestarApiUrl();
+  if (!base) return;
+  const [addedRes, playedRes, trendingRes] = await Promise.all([
+    fetchJsonWithTimeout(`${base}/api/feed/depotbox/added`, 5000),
+    fetchJsonWithTimeout(`${base}/api/stats/most-played`, 4500),
+    fetchJsonWithTimeout(`${base}/api/stats/trending`, 5000)
+  ]);
+
+  const added = Array.isArray(addedRes?.results) ? addedRes.results : [];
+  const played = [
+    ...(Array.isArray(playedRes?.results) ? playedRes.results : []),
+    ...(Array.isArray(trendingRes?.results) ? trendingRes.results : [])
+  ];
+  applyFeeds(added, played);
+  if (added.length || played.length) {
+    try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), added: added.slice(0, 60), played: played.slice(0, 100) })); } catch { /* ignore */ }
+  }
+}
+
+// Boot: load fast curated catalog, BlueStar feeds, and Worker summary immediately; defer 6.2 MB Steam explore index until needed.
 async function init() {
-  await Promise.all([loadCuratedCatalog(), loadWorkerSummary()]);
+  await Promise.all([loadCuratedCatalog(), loadBluestarFeeds(), loadWorkerSummary()]);
   refreshUI();
 }
 

@@ -686,5 +686,7 @@ window.ES = {
   "Browse full Steam catalog": "Explorar catálogo completo de Steam",
   "Showing {0} curated & reported games": "Mostrando {0} juegos curados y reportados",
   "Loading full Steam index...": "Cargando índice completo de Steam...",
-  "your-username": "tu-usuario"
+  "your-username": "tu-usuario",
+  "Recent support": "Soporte reciente",
+  "Popular in BlueStar": "Popular en BlueStar"
 };
