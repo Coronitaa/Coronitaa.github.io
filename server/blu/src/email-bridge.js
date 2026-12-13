@@ -9,7 +9,7 @@ const b64url = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-"
 const hex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 export const BRIDGE_MARKER = "<!-- coronas-email-bridge -->";
-const FROM_ADDR = "Coronas Studio Issues <issues@coronas.studio>";
+const FROM_ADDR = "Corøna's Studios - Issues <issues@coronas.studio>";
 
 // ---- GitHub App bot token (optional: replaces @Coronitaa with <app-name>[bot] as issue author) ----
 
@@ -169,6 +169,10 @@ function wrapEmailLayout({ accent = "#1f43ff", lang = "en", eyebrow, title, intr
   const defaultCta = isEs ? "Ver issue en GitHub" : "View issue on GitHub";
   return `<!doctype html>
 <html lang="${isEs ? "es" : "en"}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+</head>
 <body style="margin:0;padding:0;background:#f2f3ef;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0a0c12;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f3ef;padding:28px 16px;">
     <tr>
@@ -405,7 +409,19 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
 
 // ---- Inbound Email -> GitHub Issue Comment (with text & attachment extraction) ----
 
-function decodeQuotedPrintable(str) {
+function decodeBytes(bytes, charset = "utf-8") {
+  const cs = String(charset || "utf-8").trim().replace(/^["']|["']$/g, "").toLowerCase();
+  if (!cs || cs === "utf-8" || cs === "utf8" || cs === "us-ascii" || cs === "ascii") {
+    return dec.decode(bytes);
+  }
+  try {
+    return new TextDecoder(cs, { fatal: false }).decode(bytes);
+  } catch {
+    return dec.decode(bytes);
+  }
+}
+
+function decodeQuotedPrintable(str, charset = "utf-8") {
   const unfolded = str.replace(/=\r?\n/g, "");
   const bytes = [];
   for (let i = 0; i < unfolded.length; i++) {
@@ -413,16 +429,23 @@ function decodeQuotedPrintable(str) {
       bytes.push(parseInt(unfolded.slice(i + 1, i + 3), 16));
       i += 2;
     } else {
-      bytes.push(unfolded.charCodeAt(i) & 0xff);
+      const code = unfolded.codePointAt(i);
+      if (code > 0x7f) {
+        const ch = String.fromCodePoint(code);
+        for (const b of enc.encode(ch)) bytes.push(b);
+        if (code > 0xffff) i++;
+      } else {
+        bytes.push(code);
+      }
     }
   }
-  return dec.decode(new Uint8Array(bytes));
+  return decodeBytes(new Uint8Array(bytes), charset);
 }
 
 function decodeRfc2047(str) {
-  return String(str ?? "").replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, _cs, encType, data) => {
-    if (encType.toUpperCase() === "B") return decodeBase64Text(data);
-    return decodeQuotedPrintable(data.replace(/_/g, " "));
+  return String(str ?? "").replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, cs, encType, data) => {
+    if (encType.toUpperCase() === "B") return decodeBase64Text(data, cs);
+    return decodeQuotedPrintable(data.replace(/_/g, " "), cs);
   });
 }
 
@@ -434,53 +457,78 @@ function extractBareEmail(headerVal) {
   return plain ? plain[1].toLowerCase() : "";
 }
 
+const HTML_ENTITIES = {
+  nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'",
+  aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", ntilde: "ñ", uuml: "ü",
+  Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Ntilde: "Ñ", Uuml: "Ü",
+  iquest: "¿", iexcl: "¡", oslash: "ø", Oslash: "Ø", mdash: "-", ndash: "-", hellip: "...",
+};
+
 function htmlToPlainText(html) {
   return String(html ?? "")
     .replace(/<blockquote[\s\S]*?<\/blockquote>/gi, "")
-    .replace(/<div class="gmail_quote"[\s\S]*$/i, "")
+    .replace(/<div[^>]*class=["'][^"']*gmail_quote[^"']*["'][\s\S]*$/i, "")
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|div|li|tr)>/gi, "\n")
     .replace(/<[^>]+>/g, "")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(parseInt(d, 10)))
+    .replace(/&([a-zA-Z]+);/g, (m, name) => (name in HTML_ENTITIES ? HTML_ENTITIES[name] : m))
     .trim();
 }
 
-function decodeBase64Text(str) {
+function decodeBase64Text(str, charset = "utf-8") {
   try {
     const clean = str.replace(/\s+/g, "");
     const bin = atob(clean);
     const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    return dec.decode(bytes);
+    return decodeBytes(bytes, charset);
   } catch {
     return "";
   }
 }
 
-function stripQuotedReply(text) {
-  const lines = String(text ?? "").split(/\r?\n/);
-  const out = [];
-  for (const line of lines) {
-    if (/^(On .+ wrote:|El .+ escribió:|----+ ?Original Message|From: .+@)/i.test(line.trim())) break;
-    if (line.trim().startsWith(">")) continue;
-    out.push(line);
+function decodeMimePartBody(body, te, charset, isRawLatin1) {
+  if (te === "base64") return decodeBase64Text(body, charset);
+  if (te === "quoted-printable") return decodeQuotedPrintable(body, charset);
+  if (isRawLatin1) {
+    const bytes = Uint8Array.from(body, (c) => c.charCodeAt(0) & 0xff);
+    return decodeBytes(bytes, charset);
   }
-  return out.join("\n").trim();
+  return body;
+}
+
+const QUOTE_HEADER_RE = /^(On\s+.+\s+wrote:|El\s+.+\s+escribi[oó]:|Le\s+.+\s+a\s+[eé]crit\s*:|Am\s+.+\s+schrieb\s+.+:|Em\s+.+\s+escreveu:|----+ ?Original Message|----+ ?Mensaje original|From:\s*.+@|De:\s*.+@|Enviado el:\s*)/i;
+
+function stripQuotedReply(text) {
+  const lines = String(text ?? "").replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const cur = lines[i].trim();
+    const next1 = i + 1 < lines.length ? lines[i + 1].trim() : "";
+    const next2 = i + 2 < lines.length ? lines[i + 2].trim() : "";
+    if (QUOTE_HEADER_RE.test(cur)) break;
+    if (cur && next1 && QUOTE_HEADER_RE.test(`${cur} ${next1}`)) break;
+    if (cur && next1 && next2 && QUOTE_HEADER_RE.test(`${cur} ${next1} ${next2}`)) break;
+    if (cur.startsWith(">")) continue;
+    out.push(lines[i]);
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
 export function parseSimpleMime(rawEmail) {
-  const splitIdx = rawEmail.search(/\r?\n\r?\n/);
-  if (splitIdx === -1) return { text: stripQuotedReply(rawEmail), attachments: [] };
-  const head = rawEmail.slice(0, splitIdx);
-  const body = rawEmail.slice(splitIdx).replace(/^\r?\n\r?\n/, "");
+  const isRawLatin1 = rawEmail instanceof Uint8Array;
+  const rawStr = isRawLatin1 ? new TextDecoder("latin1").decode(rawEmail) : String(rawEmail ?? "");
+  const splitIdx = rawStr.search(/\r?\n\r?\n/);
+  if (splitIdx === -1) return { text: stripQuotedReply(rawStr), attachments: [] };
+  const head = rawStr.slice(0, splitIdx);
+  const body = rawStr.slice(splitIdx).replace(/^\r?\n\r?\n/, "");
   const boundaryMatch = /boundary="?([^";\r\n]+)"?/i.exec(head);
 
   if (!boundaryMatch) {
     const te = /Content-Transfer-Encoding:\s*([^\r\n]+)/i.exec(head)?.[1]?.trim().toLowerCase() || "";
-    const decoded = te === "base64" ? decodeBase64Text(body) : te === "quoted-printable" ? decodeQuotedPrintable(body) : body;
+    const charset = /charset="?([^";\r\n]+)"?/i.exec(head)?.[1]?.trim() || "utf-8";
+    const decoded = decodeMimePartBody(body, te, charset, isRawLatin1);
     return { text: stripQuotedReply(decoded), attachments: [] };
   }
 
@@ -497,12 +545,16 @@ export function parseSimpleMime(rawEmail) {
     const pHead = part.slice(0, pIdx);
     const pBody = part.slice(pIdx).replace(/^\r?\n\r?\n/, "").replace(/\r?\n$/, "");
     const ct = /Content-Type:\s*([^;\r\n]+)/i.exec(pHead)?.[1]?.trim().toLowerCase() || "text/plain";
+    const charset = /charset="?([^";\r\n]+)"?/i.exec(pHead)?.[1]?.trim() || "utf-8";
     const te = /Content-Transfer-Encoding:\s*([^\r\n]+)/i.exec(pHead)?.[1]?.trim().toLowerCase() || "";
     const disp = /Content-Disposition:\s*([^\r\n]+)/i.exec(pHead)?.[1] || "";
     const nameMatch = /filename="?([^";\r\n]+)"?/i.exec(disp) || /name="?([^";\r\n]+)"?/i.exec(pHead);
 
     if (ct.startsWith("multipart/")) {
-      const nested = parseSimpleMime(part.replace(/^\r?\n/, ""));
+      const nestedInput = isRawLatin1
+        ? Uint8Array.from(part.replace(/^\r?\n/, ""), (c) => c.charCodeAt(0) & 0xff)
+        : part.replace(/^\r?\n/, "");
+      const nested = parseSimpleMime(nestedInput);
       if (!plainText && nested.text) plainText = nested.text;
       attachments.push(...nested.attachments);
       continue;
@@ -512,17 +564,15 @@ export function parseSimpleMime(rawEmail) {
       const filename = decodeRfc2047(nameMatch?.[1] || "attachment").replace(/[<>\r\n]/g, "").slice(0, 120);
       const isText = /\.(log|txt|ini|cfg|json|csv|md)$/i.test(filename) || ct.startsWith("text/");
       if (isText) {
-        const content = te === "base64" ? decodeBase64Text(pBody) : te === "quoted-printable" ? decodeQuotedPrintable(pBody) : pBody;
+        const content = decodeMimePartBody(pBody, te, charset, isRawLatin1);
         attachments.push({ filename, isText: true, content: content.slice(0, 16000) });
       } else {
         attachments.push({ filename, isText: false, contentType: ct, sizeEstimate: Math.round(pBody.replace(/\s+/g, "").length * 0.75) });
       }
     } else if (ct === "text/plain" && !plainText) {
-      const decoded = te === "base64" ? decodeBase64Text(pBody) : te === "quoted-printable" ? decodeQuotedPrintable(pBody) : pBody;
-      plainText = stripQuotedReply(decoded);
+      plainText = stripQuotedReply(decodeMimePartBody(pBody, te, charset, isRawLatin1));
     } else if (ct === "text/html" && !htmlText) {
-      const decoded = te === "base64" ? decodeBase64Text(pBody) : te === "quoted-printable" ? decodeQuotedPrintable(pBody) : pBody;
-      htmlText = stripQuotedReply(htmlToPlainText(decoded));
+      htmlText = stripQuotedReply(htmlToPlainText(decodeMimePartBody(pBody, te, charset, isRawLatin1)));
     }
   }
 
@@ -565,20 +615,20 @@ export async function handleInboundEmail(message, env) {
   const senderMatches = Boolean(storedEmail && fromCandidates.has(storedEmail));
   if (!sigValid && !senderMatches) return { ok: false, reason: "sender_mismatch" };
 
-  const rawText = await new Response(message.raw).text();
-  const { text, attachments } = parseSimpleMime(rawText);
+  const rawBytes = new Uint8Array(await new Response(message.raw).arrayBuffer());
+  const { text, attachments } = parseSimpleMime(rawBytes);
   if (!text && !attachments.length) return { ok: false, reason: "empty_body" };
 
-  const lines = [BRIDGE_MARKER, "**Reply from reporter via email:**", ""];
+  const lines = [BRIDGE_MARKER, "> **Email reply from reporter**", ""];
   if (text) lines.push(text.slice(0, 8000), "");
 
   for (const att of attachments.slice(0, 5)) {
     if (att.isText && att.content) {
       const safe = att.content.replace(/```/g, "` ` `");
-      lines.push(`<details>\n<summary>Attachment: ${att.filename}</summary>\n\n\`\`\`text\n${safe}\n\`\`\`\n\n</details>`, "");
+      lines.push(`<details>\n<summary>Attachment: <code>${att.filename}</code></summary>\n\n\`\`\`text\n${safe}\n\`\`\`\n\n</details>`, "");
     } else {
       const kb = Math.max(1, Math.round((att.sizeEstimate || 0) / 1024));
-      lines.push(`> Email attachment received: \`${att.filename}\` (${att.contentType || "file"}, ~${kb} KB).`, "");
+      lines.push(`- Attachment received: \`${att.filename}\` (${att.contentType || "file"}, ~${kb} KB)`, "");
     }
   }
 

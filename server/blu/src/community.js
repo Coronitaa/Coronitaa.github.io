@@ -568,7 +568,7 @@ export function formatGitHubIssue(report, targetRepo, crossLinkUrl = null) {
   }
 
   lines.push("---");
-  const footerParts = ["Submitted via Coronas Studio Community Compatibility."];
+  const footerParts = ["Submitted via Corøna's Studios Community Compatibility."];
   if (contactGithub && GITHUB_HANDLE_RE.test(contactGithub)) {
     footerParts.push(`Reported by @${contactGithub}.`);
   }

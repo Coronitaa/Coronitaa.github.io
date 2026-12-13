@@ -397,8 +397,38 @@ test("parseSimpleMime & handleInboundEmail parse Gmail multipart reply with RFC-
     );
     assert.equal(out.ok, true);
     assert.ok(postedBody.includes("Probando respuesta con acentó!"));
-    assert.ok(postedBody.includes("Attachment: ReFix.log"));
+    assert.ok(postedBody.includes("Attachment: <code>ReFix.log</code>"));
   } finally {
     globalThis.fetch = origFetch;
   }
+});
+
+test("parseSimpleMime strips 2-line wrapped Gmail quotes and preserves UTF-8 & ISO-8859-1 accents/symbols", () => {
+  const wrappedGmail = [
+    "Content-Type: text/plain; charset=UTF-8",
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "=C2=BFPod=C3=A9s revisar =C3=A9sto? Cor=C3=B8na's Studios =C2=A1gracias! =C3=B1and=C3=BA",
+    "",
+    "El dom, 13 dic 2026 a las 15:00, Coronas Studio Issues",
+    "(issues@coronas.studio) escribi=C3=B3:",
+    "> mensaje anterior citado",
+  ].join("\r\n");
+
+  const parsedUtf8 = parseSimpleMime(new TextEncoder().encode(wrappedGmail));
+  assert.equal(parsedUtf8.text, "¿Podés revisar ésto? Corøna's Studios ¡gracias! ñandú");
+
+  const latin1Email = [
+    'Content-Type: text/plain; charset="iso-8859-1"',
+    "Content-Transfer-Encoding: quoted-printable",
+    "",
+    "Camion=F3n con =F1o=F1o y =BFqu=E9 pasa?",
+    "",
+    "On Sun, Dec 13, 2026 at 3:00 PM Corøna's Studios - Issues",
+    "<issues@coronas.studio> wrote:",
+    "> old text",
+  ].join("\r\n");
+
+  const parsedLatin1 = parseSimpleMime(new TextEncoder().encode(latin1Email));
+  assert.equal(parsedLatin1.text, "Camionón con ñoño y ¿qué pasa?");
 });
