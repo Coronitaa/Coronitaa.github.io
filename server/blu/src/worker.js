@@ -15,6 +15,7 @@ import {
   adminSetReviewStatus,
   adminClearCooldowns,
   clearCommunityCaches,
+  publishSummarySnapshot,
   MAX_REPORT_BODY,
 } from "./community.js";
 import { handleGitHubWebhook, handleInboundEmail } from "./email-bridge.js";
@@ -470,7 +471,7 @@ async function adminStats(env, now) {
   };
 }
 
-async function admin(request, env, url, now) {
+async function admin(request, env, url, now, ctx) {
   await requireAdmin(request, env);
   const p = url.pathname, m = request.method;
   if (p === "/admin/stats" && m === "GET") return adminStats(env, now);
@@ -495,12 +496,14 @@ async function admin(request, env, url, now) {
   if (delRep && m === "DELETE") {
     const out = await adminDeleteReport(env, delRep[1], now);
     await purgeCommunityEdgeCache(url, out.appId ?? "");
+    ctx?.waitUntil(publishSummarySnapshot(env, now).catch(() => {}));
     return out;
   }
   const issState = /^\/admin\/community\/issues\/(\d+)\/state$/.exec(p);
   if (issState && m === "POST") {
     const out = await adminSetIssueState(env, Number(issState[1]), await readJson(request));
     await purgeCommunityEdgeCache(url, out.appId ?? "");
+    ctx?.waitUntil(publishSummarySnapshot(env, now).catch(() => {}));
     return out;
   }
   if (p === "/admin/community/cooldowns" && m === "DELETE") return adminClearCooldowns(env);
@@ -607,7 +610,7 @@ async function purgeCommunityEdgeCache(url, appId) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const origin = corsOrigin(request.headers.get("Origin"), env);
     const headers = { "Content-Type": "application/json", "Cache-Control": "no-store", Vary: "Origin",
@@ -628,7 +631,7 @@ export default {
         });
         return reply(out, out.status || 200);
       }
-      if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now));
+      if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now, ctx));
       if (url.pathname === "/community/summary" && request.method === "GET") {
         return await cachedCommunityGet(request, url, headers, () => communitySummary(env, now));
       }
@@ -657,6 +660,7 @@ export default {
         if (limit && !limit.success) throw new Refusal("rate_limited", 429);
         const result = await communityReport(env, await readJson(request, MAX_REPORT_BODY), now, clientIp);
         await purgeCommunityEdgeCache(url, result.appId ?? "");
+        ctx?.waitUntil(publishSummarySnapshot(env, now).catch(() => {}));
         return reply(result);
       }
       const route = PUBLIC[url.pathname];
@@ -669,6 +673,11 @@ export default {
         ? reply({ error: e.error }, e.status)
         : reply({ error: "server" }, 500);
     }
+  },
+  // Daily snapshot refresh (1 invocation/day): keeps generatedAt fresh so the
+  // frontend can trust the static file and skip the Worker entirely.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(publishSummarySnapshot(env, Math.floor(Date.now() / 1000)).catch(() => {}));
   },
   async email(message, env, ctx) {
     ctx.waitUntil(handleInboundEmail(message, env));

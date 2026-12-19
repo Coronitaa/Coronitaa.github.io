@@ -1052,16 +1052,29 @@ async function loadWorkerSummary() {
       }
     }
   } catch { /* ignore storage errors */ }
+  // Static snapshot on GitHub Pages first (zero Worker requests); fall back to
+  // the Worker only when it is missing or older than a day.
+  let data = null;
   try {
-    const res = await fetch(`${workerUrl}/community/summary`);
-    if (!res.ok) throw new Error(String(res.status));
-    const data = await res.json();
-    applySummary(data);
-    try { localStorage.setItem(SUMMARY_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
-  } catch {
-    state.workerError = true;
-    state.workerLoaded = true;
+    const res = await fetch("summary.json");
+    if (res.ok) {
+      const snap = await res.json();
+      if (snap?.games && Date.now() / 1000 - Number(snap.generatedAt || 0) < 86400) data = snap;
+    }
+  } catch { /* fall through to Worker */ }
+  if (!data) {
+    try {
+      const res = await fetch(`${workerUrl}/community/summary`);
+      if (!res.ok) throw new Error(String(res.status));
+      data = await res.json();
+    } catch {
+      state.workerError = true;
+      state.workerLoaded = true;
+      return;
+    }
   }
+  applySummary(data);
+  try { localStorage.setItem(SUMMARY_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
 }
 
 async function retryWorker() {

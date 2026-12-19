@@ -901,6 +901,40 @@ export async function communitySummary(env, now) {
   return result;
 }
 
+// Publish the summary as a static file on GitHub Pages so normal page views
+// cost zero Worker requests. Best-effort: the frontend falls back to the
+// Worker endpoint when the snapshot is missing or older than a day.
+export async function publishSummarySnapshot(env, now) {
+  const token = await getGitHubToken(env).catch(() => null);
+  if (!token) return { ok: false, reason: "no_token" };
+  const owner = env.ADMIN_LOGIN || "Coronitaa";
+  const api = `https://api.github.com/repos/${owner}/${owner}.github.io/contents/community/summary.json`;
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github+json",
+    "User-Agent": "refix-blu-worker",
+  };
+  clearCommunityCaches();
+  const summary = await communitySummary(env, now);
+  const body = JSON.stringify({ ...summary, generatedAt: now });
+  const bytes = new TextEncoder().encode(body);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  const getRes = await fetch(`${api}?ref=main`, { headers }).catch(() => null);
+  const sha = getRes?.ok ? (await getRes.json().catch(() => null))?.sha : undefined;
+  const putRes = await fetch(api, {
+    method: "PUT",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "chore(community): update summary snapshot",
+      content: btoa(bin),
+      branch: "main",
+      ...(sha && { sha }),
+    }),
+  }).catch(() => null);
+  return { ok: Boolean(putRes?.ok), status: putRes?.status ?? 0 };
+}
+
 export async function communityGame(env, rawAppId) {
   if (!/^\d{1,10}$/.test(String(rawAppId ?? ""))) throw new CommunityError("bad_app_id");
   const appId = parseInt(rawAppId, 10);

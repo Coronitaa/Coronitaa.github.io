@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { captureIdOf, DAY, YEAR, corsOrigin, makeCode, mpClaimDecision, mpManifest, mpSignatureOk, normalizeCode, parseAmount, parseArs, renewedExpiry, slotDecision, tokenExp, tokenPayload } from "../src/worker.js";
-import { compareSemver, formatGitHubIssue, parseSemver, scoreGame, validateReportPayload } from "../src/community.js";
+import { compareSemver, formatGitHubIssue, parseSemver, publishSummarySnapshot, scoreGame, validateReportPayload } from "../src/community.js";
 
 test("makeCode has the BLU-XXXX x4 Crockford format and normalizes to itself", () => {
   const c = makeCode();
@@ -473,4 +473,29 @@ test("parseSimpleMime strips 2-line wrapped Gmail quotes and preserves UTF-8 & I
 
   const parsedLatin1 = parseSimpleMime(new TextEncoder().encode(latin1Email));
   assert.equal(parsedLatin1.text, "Camionón con ñoño y ¿qué pasa?");
+});
+
+test("publishSummarySnapshot commits summary.json to the Pages repo", async () => {
+  const calls = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method || "GET", body: init?.body });
+    if (!init?.method) return new Response(JSON.stringify({ sha: "abc123" }), { status: 200 });
+    return new Response(JSON.stringify({ commit: { sha: "def456" } }), { status: 200 });
+  };
+  try {
+    const db = { prepare: () => ({ bind: () => ({ all: async () => ({ results: [] }) }), all: async () => ({ results: [] }) }) };
+    const out = await publishSummarySnapshot({ DB: db, ADMIN_LOGIN: "Coronitaa", GITHUB_ISSUES_TOKEN: "ghp_test" }, 1797663590);
+    assert.equal(out.ok, true);
+    assert.equal(calls.length, 2);
+    assert.ok(calls[0].url.includes("/repos/Coronitaa/Coronitaa.github.io/contents/community/summary.json"));
+    const put = JSON.parse(calls[1].body);
+    assert.equal(put.sha, "abc123");
+    assert.equal(put.branch, "main");
+    const snap = JSON.parse(Buffer.from(put.content, "base64").toString("utf8"));
+    assert.equal(snap.generatedAt, 1797663590);
+    assert.deepEqual(snap.games, {});
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
