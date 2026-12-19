@@ -111,6 +111,33 @@ const REFIX_QUESTIONS = [
   }
 ];
 
+// Mirror of the Worker's issue gate: "other"/not-tested answers are not
+// failures. An issues/broken report needs a real failing check, a written
+// description, or a log before it may open a GitHub issue.
+const REFIX_FAILURE_VALUES = {
+  launch: ["no", "crashed"], main_menu: ["no", "crashed"], overlay: ["no", "crashed"],
+  lobby: ["no", "crashed"], lan_mp: ["no", "crashed"], online_mp: ["no", "crashed"],
+  achievements: ["no", "no_save"], sync: ["no", "cloud_failed"],
+  performance: ["overlay_only", "game_only", "both"]
+};
+
+function refixDetailsActionable(details) {
+  if (!details) return false;
+  const answers = details.answers ?? {};
+  for (const [key, failures] of Object.entries(REFIX_FAILURE_VALUES)) {
+    const val = answers[key]?.value ?? answers[key];
+    if (val && failures.includes(val)) return true;
+  }
+  if ((details.extraComments ?? "").trim().length >= 20) return true;
+  return Array.isArray(details.logs) && details.logs.some((l) => l?.content?.trim());
+}
+
+function bluestarDetailsActionable(details) {
+  if (!details) return false;
+  if ((details.details ?? "").trim().length >= 20) return true;
+  return Array.isArray(details.logs) && details.logs.some((l) => l?.content?.trim());
+}
+
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -544,12 +571,23 @@ export function initReportForm({
       return;
     }
 
+    const currentAnswers = {};
+    for (const q of REFIX_QUESTIONS) {
+      const val = getRadio(`rfq_${q.key}`);
+      if (val) currentAnswers[q.key] = { value: val };
+    }
     const willRefixIssue =
       (emulator === "refix_mixed" || emulator === "refix_lan") &&
-      (refixOutcome === "issues" || refixOutcome === "broken");
+      (refixOutcome === "issues" || refixOutcome === "broken") &&
+      refixDetailsActionable({
+        answers: currentAnswers,
+        extraComments: refixCommentsInput.value,
+        logs: refixAttachments.logs
+      });
     const willBluestarIssue =
       (source === "bluestar_explore" || source === "bluestar_import") &&
-      bluestarOutcome === "issues";
+      bluestarOutcome === "issues" &&
+      bluestarDetailsActionable({ details: bluestarDetailsInput.value, logs: bluestarAttachments.logs });
 
     if (emulator === "refix_legacy" && !willBluestarIssue) {
       routingPreview.textContent = tr(
@@ -755,6 +793,11 @@ export function initReportForm({
         !payload.refixDetails?.answers?.launch?.value
       ) {
         fail(errEmulator, tr("Answer question 1 (Startup: Did the game launch?) to describe the problem."), form.querySelector('input[name="rfq_launch"]'));
+      } else if (
+        (payload.refixOutcome === "issues" || payload.refixOutcome === "broken") &&
+        !refixDetailsActionable(payload.refixDetails)
+      ) {
+        fail(errEmulator, tr("Your answers show no actual failure. Mark the check that failed and describe it in Additional technical details, or choose Perfect and leave feature ideas in Suggestions."), refixCommentsInput);
       }
     }
 
@@ -766,6 +809,11 @@ export function initReportForm({
         !(payload.bluestarDetails?.categories?.length)
       ) {
         fail(errBluestar, tr("Select at least one BlueStar issue category."), form.querySelector('input[name="bsCategory"]'));
+      } else if (
+        payload.bluestarOutcome === "issues" &&
+        !bluestarDetailsActionable(payload.bluestarDetails)
+      ) {
+        fail(errBluestar, tr("Describe the BlueStar problem in a few words (or attach a log), or choose Perfect if it worked."), bluestarDetailsInput);
       }
     }
 
