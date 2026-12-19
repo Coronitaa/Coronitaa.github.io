@@ -242,6 +242,48 @@ test("validateReportPayload and POST /community/report validate fields and handl
   assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "own", emulator: "refix_mixed", refixOutcome: "perfect", contactEmail: "not-an-email" }), /bad_email/);
   assert.throws(() => validateReportPayload({ appId: 123, gameName: "Test", source: "own", emulator: "refix_mixed", refixOutcome: "perfect", _hp: "bot-spam" }), /bad_request/);
 
+  // Issue gate: "issues" with every check passing / not tested / only a
+  // suggestion (the ETS2 community report) normalizes to perfect, no issue.
+  const ets2 = validateReportPayload({
+    appId: 227300, gameName: "Euro Truck Simulator 2", source: "own", emulator: "refix_mixed",
+    refixVersion: "v2.7.6", refixOutcome: "issues",
+    refixDetails: { answers: {
+      launch: { value: "yes" }, main_menu: { value: "yes" }, overlay: { value: "yes" },
+      lobby: { value: "yes" }, lan_mp: { value: "other", comment: "I haven't tested it" },
+      online_mp: { value: "other", comment: "I haven't tested it" },
+      achievements: { value: "yes" },
+      sync: { value: "other", comment: "Not support steam cloud" },
+      performance: { value: "no" },
+    } },
+  });
+  assert.equal(ets2.refix_outcome, "perfect");
+
+  // A real failing check, a written description, or a log stays actionable.
+  const crashed = validateReportPayload({
+    appId: 227300, gameName: "ETS2", source: "own", emulator: "refix_mixed",
+    refixOutcome: "issues", refixDetails: { answers: { launch: { value: "yes" }, overlay: { value: "crashed" } } },
+  });
+  assert.equal(crashed.refix_outcome, "issues");
+  const described = validateReportPayload({
+    appId: 227300, gameName: "ETS2", source: "own", emulator: "refix_mixed",
+    refixOutcome: "broken",
+    refixDetails: { answers: { launch: { value: "yes" } }, extraComments: "Desyncs after ten minutes in convoy, every time." },
+  });
+  assert.equal(described.refix_outcome, "broken");
+
+  // BlueStar: a category alone is not an issue; a description is.
+  const bsEmpty = validateReportPayload({
+    appId: 570, gameName: "Dota 2", source: "bluestar_explore", emulator: "other",
+    bluestarOutcome: "issues", bluestarDetails: { categories: ["download_install"], details: "" },
+  });
+  assert.equal(bsEmpty.bluestar_outcome, "perfect");
+  const bsDescribed = validateReportPayload({
+    appId: 570, gameName: "Dota 2", source: "bluestar_explore", emulator: "other",
+    bluestarOutcome: "issues",
+    bluestarDetails: { categories: ["download_install"], details: "Download stalls at 99% and never installs." },
+  });
+  assert.equal(bsDescribed.bluestar_outcome, "issues");
+
   // Minimal in-memory D1 mock for POST /community/report
   const storedReports = [];
   const statsTable = new Map();

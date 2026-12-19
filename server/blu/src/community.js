@@ -388,21 +388,62 @@ function renderLogsSection(logs) {
   return blocks.length ? `### Logs\n\n${blocks.join("\n\n")}\n` : "";
 }
 
+// A diagnostic answer only counts as a failure when it says something actually
+// broke. "other" (e.g. "I haven't tested it", "Steam Cloud not supported") and
+// unanswered checks are not failures and must not open a GitHub issue on their own.
+const REFIX_FAILURE_VALUES = {
+  launch: new Set(["no", "crashed"]),
+  main_menu: new Set(["no", "crashed"]),
+  overlay: new Set(["no", "crashed"]),
+  lobby: new Set(["no", "crashed"]),
+  lan_mp: new Set(["no", "crashed"]),
+  online_mp: new Set(["no", "crashed"]),
+  achievements: new Set(["no", "no_save"]),
+  sync: new Set(["no", "cloud_failed"]),
+  performance: new Set(["overlay_only", "game_only", "both"]),
+};
+
+function refixFailedChecks(details) {
+  const rx = safeParseJson(details) ?? {};
+  const answers = rx.answers ?? rx;
+  const failed = [];
+  for (const [key] of REFIX_QUESTION_LABELS) {
+    const val = typeof answers[key] === "object" && answers[key] !== null ? answers[key].value : answers[key];
+    if (val && REFIX_FAILURE_VALUES[key]?.has(val)) failed.push(key);
+  }
+  return failed;
+}
+
+function hasLogAttachment(details) {
+  const parsed = safeParseJson(details) ?? {};
+  return Array.isArray(parsed.logs) && parsed.logs.some((l) => l && typeof l.content === "string" && l.content.trim());
+}
+
+// An "issues"/"broken" report is only worth a GitHub issue when it names a real
+// failure, describes the problem, or attaches a log. Otherwise it is a positive
+// report with a suggestion and gets normalized to "perfect" so it neither opens
+// an issue nor drags the compatibility score down.
+export function refixReportIsActionable(details) {
+  if (refixFailedChecks(details).length > 0) return true;
+  const rx = safeParseJson(details) ?? {};
+  const extra = String(rx.extra_comments ?? rx.extraComments ?? rx.comments ?? "").trim();
+  return extra.length >= 20 || hasLogAttachment(details);
+}
+
+export function bluestarReportIsActionable(details) {
+  const bs = safeParseJson(details) ?? {};
+  const text = String(bs.details ?? bs.comments ?? "").trim();
+  return text.length >= 20 || hasLogAttachment(details);
+}
+
 export function inferIssueCategory(report, targetRepo) {
   if (targetRepo === "BlueStar") {
     const bs = safeParseJson(report.bluestar_details ?? report.bluestar_details_json ?? report.bluestarDetails) ?? {};
     const cats = Array.isArray(bs.categories) ? bs.categories.filter((c) => typeof c === "string" && c.trim()) : [];
     return cats[0] ?? "other_bluestar";
   }
-  const rx = safeParseJson(report.refix_details ?? report.refix_details_json ?? report.refixDetails) ?? {};
-  const answers = rx.answers ?? rx;
   const outcome = report.refix_outcome ?? report.refixOutcome;
-  const failed = [];
-  for (const [key] of REFIX_QUESTION_LABELS) {
-    const val = typeof answers[key] === "object" && answers[key] !== null ? answers[key].value : answers[key];
-    if (key === "performance" && val && val !== "no") failed.push(key);
-    else if (key !== "performance" && val && val !== "yes") failed.push(key);
-  }
+  const failed = refixFailedChecks(report.refix_details ?? report.refix_details_json ?? report.refixDetails);
   if (failed.includes("launch") || failed.includes("main_menu")) return "crash-launch";
   if (failed.includes("overlay")) return "overlay";
   if (failed.includes("online_mp") || failed.includes("lan_mp") || failed.includes("lobby")) return "multiplayer";
@@ -630,7 +671,7 @@ export function validateReportPayload(body) {
     : (String(body.refix_version ?? body.refixVersion).trim().slice(0, 40) || null);
 
   const rawRefixOutcome = body.refix_outcome ?? body.refixOutcome ?? null;
-  const refix_outcome = rawRefixOutcome === "" || rawRefixOutcome == null ? null : String(rawRefixOutcome).trim();
+  let refix_outcome = rawRefixOutcome === "" || rawRefixOutcome == null ? null : String(rawRefixOutcome).trim();
   if (refix_outcome !== null && !REFIX_OUTCOMES.has(refix_outcome)) throw new CommunityError("bad_refix_outcome");
 
   const bluestar_version = (body.bluestar_version ?? body.bluestarVersion) == null
@@ -638,7 +679,7 @@ export function validateReportPayload(body) {
     : (String(body.bluestar_version ?? body.bluestarVersion).trim().slice(0, 40) || null);
 
   const rawBsOutcome = body.bluestar_outcome ?? body.bluestarOutcome ?? null;
-  const bluestar_outcome = rawBsOutcome === "" || rawBsOutcome == null ? null : String(rawBsOutcome).trim();
+  let bluestar_outcome = rawBsOutcome === "" || rawBsOutcome == null ? null : String(rawBsOutcome).trim();
   if (bluestar_outcome !== null && !BLUESTAR_OUTCOMES.has(bluestar_outcome)) throw new CommunityError("bad_bluestar_outcome");
 
   if (ACTIVE_REFIX_EMULATORS.has(emulator) && !refix_outcome && !bluestar_outcome) {
@@ -692,6 +733,16 @@ export function validateReportPayload(body) {
   const preset_name = (body.preset_name ?? body.presetName) == null
     ? null
     : (String(body.preset_name ?? body.presetName).trim().slice(0, 160) || null);
+
+  // Gate GitHub issue creation (and the score) on actionable detail: an
+  // "issues"/"broken" outcome whose diagnostics all pass, were not tested, or
+  // only carry a suggestion is a positive report, not a bug.
+  if ((refix_outcome === "issues" || refix_outcome === "broken") && !refixReportIsActionable(refix_details)) {
+    refix_outcome = "perfect";
+  }
+  if (bluestar_outcome === "issues" && !bluestarReportIsActionable(bluestar_details)) {
+    bluestar_outcome = "perfect";
+  }
 
   const lang = String(body.lang ?? "").toLowerCase().startsWith("es") ? "es" : "en";
 

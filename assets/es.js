@@ -648,6 +648,8 @@ window.ES = {
   "Answer question 1 (Startup: Did the game launch?) to describe the problem.": "Responde la pregunta 1 (Inicio: ¿El juego inició?) para describir el problema.",
   "Select whether BlueStar worked cleanly or had issues.": "Selecciona si BlueStar funcionó bien o tuvo problemas.",
   "Select at least one BlueStar issue category.": "Selecciona al menos una categoría de problema de BlueStar.",
+  "Your answers show no actual failure. Mark the check that failed and describe it in Additional technical details, or choose Perfect and leave feature ideas in Suggestions.": "Tus respuestas no muestran ninguna falla real. Marca la comprobación que falló y descríbela en Detalles técnicos adicionales, o elige Perfecto y deja las ideas en Sugerencias.",
+  "Describe the BlueStar problem in a few words (or attach a log), or choose Perfect if it worked.": "Describe el problema de BlueStar en unas palabras (o adjunta un log), o elige Perfecto si funcionó.",
   "Submitting report...": "Enviando reporte...",
   "The community server URL is not configured on this site yet.": "La URL del servidor de comunidad todavía no está configurada en este sitio.",
   "Could not submit report: {0}": "No se pudo enviar el reporte: {0}",
