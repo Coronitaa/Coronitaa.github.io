@@ -21,8 +21,8 @@ const MAX_TOTAL_LOG_CHARS = 32000;
 const MAX_D1_DETAILS_CHARS = 12000;
 
 // In-isolate caches & write throttling to protect Cloudflare Free Tier / D1 row reads / GitHub API quota.
-const SUMMARY_CACHE_TTL_MS = 60 * 1000;
-const GAME_CACHE_TTL_MS = 30 * 1000;
+const SUMMARY_CACHE_TTL_MS = 300 * 1000;
+const GAME_CACHE_TTL_MS = 120 * 1000;
 const GAME_COOLDOWN_SEC = 6 * 3600; // 1 report per 6 hours per game per IP
 const MAX_REPORTS_PER_IP_HOUR = 6;
 
@@ -884,20 +884,17 @@ export async function communitySummary(env, now) {
     totalReports = rows.length;
   }
 
+  // IDs only: the full objects already live in `games` (avoids duplicating the payload).
   const recentlyFixed = list
     .filter((g) => g.recentlyFixed)
     .sort((a, b) => b.lastReported - a.lastReported)
-    .slice(0, 24);
-
-  const popular = [...list]
-    .sort((a, b) => b.totalReports - a.totalReports || b.lastReported - a.lastReported)
-    .slice(0, 24);
+    .slice(0, 24)
+    .map((g) => g.appId);
 
   const result = {
     updatedAt: now,
     games,
     recentlyFixed,
-    popular,
     totalReports,
   };
   summaryCache = { expiresMs: nowMs + SUMMARY_CACHE_TTL_MS, data: result };
@@ -913,19 +910,33 @@ export async function communityGame(env, rawAppId) {
   const cached = gameCache.get(appId);
   if (cached && cached.expiresMs > nowMs) return cached.data;
 
-  const rows = (await env.DB.prepare(
-    "SELECT id, app_id, game_name, created, source, platform, emulator, emulator_other, refix_version, refix_outcome, " +
-    "bluestar_version, bluestar_outcome, bluestar_details_json, preset_id, preset_name, rating, contact_github, refix_issue_url, bluestar_issue_url " +
-    "FROM community_reports WHERE app_id = ? ORDER BY created DESC LIMIT 500"
-  ).bind(appId).all()).results ?? [];
+  // Fast path: pre-aggregated stats row + only the 25 recent reports shown in the UI.
+  // Falls back to scoring up to 500 rows when stats have not been populated yet.
+  const [statsRow, recentRows, issues] = await Promise.all([
+    env.DB.prepare("SELECT game_name, summary_json FROM community_game_stats WHERE app_id = ?")
+      .bind(appId).first().catch(() => null),
+    env.DB.prepare(
+      "SELECT id, app_id, game_name, created, source, platform, emulator, emulator_other, refix_version, refix_outcome, " +
+      "bluestar_version, bluestar_outcome, bluestar_details_json, preset_id, preset_name, rating, contact_github, refix_issue_url, bluestar_issue_url " +
+      "FROM community_reports WHERE app_id = ? ORDER BY created DESC LIMIT 25"
+    ).bind(appId).all().then((r) => r.results ?? []),
+    env.DB.prepare(
+      "SELECT id, app_id, repo, issue_number, issue_url, title, category, state, created, report_id " +
+      "FROM community_issues WHERE app_id = ? ORDER BY created DESC LIMIT 50"
+    ).bind(appId).all().then((r) => r.results ?? []),
+  ]);
 
-  const issues = (await env.DB.prepare(
-    "SELECT id, app_id, repo, issue_number, issue_url, title, category, state, created, report_id " +
-    "FROM community_issues WHERE app_id = ? ORDER BY created DESC LIMIT 100"
-  ).bind(appId).all()).results ?? [];
-
-  const summary = scoreGame(rows);
-  const gameName = rows[0]?.game_name ?? null;
+  let rows = recentRows;
+  let summary = statsRow ? safeParseJson(statsRow.summary_json) : null;
+  if (!summary) {
+    rows = (await env.DB.prepare(
+      "SELECT id, app_id, game_name, created, source, platform, emulator, emulator_other, refix_version, refix_outcome, " +
+      "bluestar_version, bluestar_outcome, bluestar_details_json, preset_id, preset_name, rating, contact_github, refix_issue_url, bluestar_issue_url " +
+      "FROM community_reports WHERE app_id = ? ORDER BY created DESC LIMIT 500"
+    ).bind(appId).all()).results ?? [];
+    summary = scoreGame(rows);
+  }
+  const gameName = statsRow?.game_name ?? rows[0]?.game_name ?? null;
 
   const issuesByRepo = { ReFix: [], BlueStar: [] };
   const issuesByCategory = {};

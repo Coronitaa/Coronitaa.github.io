@@ -145,6 +145,7 @@ function categoryLabel(key) {
 }
 
 // Application state
+const detailCache = new Map(); // appId -> game detail payload (session cache)
 const state = {
   exploreIndex: [], // Array of [appId, name]
   exploreLoaded: false,
@@ -940,10 +941,16 @@ async function openGameDetail(appId, fallbackName, triggerEl) {
 
   if (!workerUrl) return;
 
+  const cachedDetail = detailCache.get(rec.appId);
+  if (cachedDetail) {
+    if (gameModal.open) renderGameDetailContent(rec, cachedDetail, false, false);
+    return;
+  }
   try {
     const res = await fetch(`${workerUrl}/community/game/${rec.appId}`);
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
+    detailCache.set(rec.appId, data);
     if (data?.summary) {
       state.summaryMap.set(rec.appId, data.summary);
     }
@@ -1009,6 +1016,25 @@ async function loadExploreIndex() {
   }
 }
 
+const SUMMARY_CACHE_KEY = "coronas_summary_v2";
+const SUMMARY_TTL_MS = 5 * 60 * 1000;
+
+function applySummary(data) {
+  state.summaryMap.clear();
+  if (data?.games && typeof data.games === "object") {
+    for (const [idKey, summary] of Object.entries(data.games)) {
+      state.summaryMap.set(Number(idKey), summary);
+    }
+  }
+  // recentlyFixed arrives as appIds; older cached payloads may carry full objects.
+  state.recentlyFixed = (Array.isArray(data?.recentlyFixed) ? data.recentlyFixed : [])
+    .map((g) => (typeof g === "number" ? state.summaryMap.get(g) : g))
+    .filter(Boolean);
+  state.totalReports = Number(data?.totalReports || 0);
+  state.workerError = false;
+  state.workerLoaded = true;
+}
+
 async function loadWorkerSummary() {
   const workerUrl = getWorkerUrl();
   if (!workerUrl) {
@@ -1017,19 +1043,21 @@ async function loadWorkerSummary() {
     return;
   }
   try {
+    const raw = localStorage.getItem(SUMMARY_CACHE_KEY);
+    if (raw) {
+      const cached = JSON.parse(raw);
+      if (cached?.data && Date.now() - cached.ts < SUMMARY_TTL_MS) {
+        applySummary(cached.data);
+        return;
+      }
+    }
+  } catch { /* ignore storage errors */ }
+  try {
     const res = await fetch(`${workerUrl}/community/summary`);
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
-    state.summaryMap.clear();
-    if (data?.games && typeof data.games === "object") {
-      for (const [idKey, summary] of Object.entries(data.games)) {
-        state.summaryMap.set(Number(idKey), summary);
-      }
-    }
-    state.recentlyFixed = Array.isArray(data?.recentlyFixed) ? data.recentlyFixed : [];
-    state.totalReports = Number(data?.totalReports || 0);
-    state.workerError = false;
-    state.workerLoaded = true;
+    applySummary(data);
+    try { localStorage.setItem(SUMMARY_CACHE_KEY, JSON.stringify({ ts: Date.now(), data })); } catch { /* ignore */ }
   } catch {
     state.workerError = true;
     state.workerLoaded = true;
@@ -1163,7 +1191,7 @@ async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
 
 async function loadBluestarFeeds() {
   const cacheKey = "coronas_bs_feeds_v1";
-  const TTL_MS = 15 * 60 * 1000;
+  const TTL_MS = 60 * 60 * 1000;
   const applyFeeds = (addedList, playedList) => {
     state.recentSupportMap.clear();
     state.mostPlayedMap.clear();

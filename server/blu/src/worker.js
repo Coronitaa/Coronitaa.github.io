@@ -557,7 +557,7 @@ export function corsOrigin(origin, env) {
   return null;
 }
 
-const COMMUNITY_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
+const COMMUNITY_CACHE_CONTROL = "public, max-age=300, s-maxage=900, stale-while-revalidate=3600, stale-if-error=86400";
 
 async function cachedCommunityGet(request, url, headers, compute) {
   const cache = typeof caches !== "undefined" ? caches.default : null;
@@ -565,6 +565,10 @@ async function cachedCommunityGet(request, url, headers, compute) {
   if (cache && cacheKey) {
     const hit = await cache.match(cacheKey);
     if (hit) {
+      const etag = hit.headers.get("ETag");
+      if (etag && request.headers.get("If-None-Match") === etag) {
+        return new Response(null, { status: 304, headers: { ...headers, "Cache-Control": COMMUNITY_CACHE_CONTROL, ETag: etag } });
+      }
       const cloned = new Response(hit.body, hit);
       if (headers["Access-Control-Allow-Origin"]) {
         cloned.headers.set("Access-Control-Allow-Origin", headers["Access-Control-Allow-Origin"]);
@@ -575,12 +579,18 @@ async function cachedCommunityGet(request, url, headers, compute) {
   }
   const data = await compute();
   const body = JSON.stringify(data);
-  const resHeaders = { ...headers, "Cache-Control": COMMUNITY_CACHE_CONTROL };
+  let h = 0x811c9dc5;
+  for (let i = 0; i < body.length; i++) { h ^= body.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  const etag = `W/"${body.length}-${(h >>> 0).toString(36)}"`;
+  if (request.headers.get("If-None-Match") === etag) {
+    return new Response(null, { status: 304, headers: { ...headers, "Cache-Control": COMMUNITY_CACHE_CONTROL, ETag: etag } });
+  }
+  const resHeaders = { ...headers, "Cache-Control": COMMUNITY_CACHE_CONTROL, ETag: etag };
   const res = new Response(body, { status: 200, headers: resHeaders });
   if (cache && cacheKey) {
     const toStore = new Response(body, {
       status: 200,
-      headers: { "Content-Type": "application/json", "Cache-Control": COMMUNITY_CACHE_CONTROL },
+      headers: { "Content-Type": "application/json", "Cache-Control": COMMUNITY_CACHE_CONTROL, ETag: etag },
     });
     await cache.put(cacheKey, toStore).catch(() => {});
   }
@@ -604,7 +614,7 @@ export default {
       ...(origin && { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Headers": "Content-Type, Authorization",
                       "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS" }) };
     const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers });
-    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
+    if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: { ...headers, "Access-Control-Max-Age": "86400" } });
     const now = Math.floor(Date.now() / 1000);
     try {
       if (url.pathname === "/auth/github/login" && request.method === "GET") return githubLogin(env);

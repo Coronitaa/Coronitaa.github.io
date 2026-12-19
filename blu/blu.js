@@ -54,7 +54,7 @@
     if (!isHttpsUrl(base)) throw new Error("not_configured");
     let res;
     try {
-      res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      res = await fetch(base + path, { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(body) }); // text/plain: no CORS preflight
     } catch {
       throw new Error("network");
     }

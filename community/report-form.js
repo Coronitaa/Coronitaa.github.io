@@ -1017,7 +1017,7 @@ export function initReportForm({
     try {
       const res = await fetch(`${workerUrl}/community/report`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "text/plain" }, // simple request: no CORS preflight
         body: JSON.stringify(payload)
       });
       const data = await res.json().catch(() => null);
