@@ -16,6 +16,7 @@ import {
   adminClearCooldowns,
   clearCommunityCaches,
   publishSummarySnapshot,
+  snapshotStatus,
   MAX_REPORT_BODY,
 } from "./community.js";
 import { handleGitHubWebhook, handleInboundEmail } from "./email-bridge.js";
@@ -632,6 +633,14 @@ export default {
         return reply(out, out.status || 200);
       }
       if (url.pathname.startsWith("/admin/")) return reply(await admin(request, env, url, now, ctx));
+      if (url.pathname === "/community/snapshot-status" && request.method === "GET") {
+        return reply(await snapshotStatus(env));
+      }
+      if (url.pathname === "/community/snapshot-refresh" && request.method === "POST") {
+        const last = await snapshotStatus(env);
+        if (last.at && now - last.at < 3600) return reply({ ...last, cached: true });
+        return reply(await publishSummarySnapshot(env, now));
+      }
       if (url.pathname === "/community/summary" && request.method === "GET") {
         return await cachedCommunityGet(request, url, headers, () => communitySummary(env, now));
       }

@@ -904,9 +904,25 @@ export async function communitySummary(env, now) {
 // Publish the summary as a static file on GitHub Pages so normal page views
 // cost zero Worker requests. Best-effort: the frontend falls back to the
 // Worker endpoint when the snapshot is missing or older than a day.
+async function recordSnapshotResult(env, now, result) {
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS worker_meta (key TEXT PRIMARY KEY, value TEXT)").run();
+    await env.DB.prepare("INSERT INTO worker_meta (key, value) VALUES ('snapshot_last', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value")
+      .bind(JSON.stringify({ at: now, ...result })).run();
+  } catch {}
+  return result;
+}
+
+export async function snapshotStatus(env) {
+  try {
+    const row = await env.DB.prepare("SELECT value FROM worker_meta WHERE key = 'snapshot_last'").first();
+    return row ? JSON.parse(row.value) : { ok: false, reason: "never_attempted" };
+  } catch { return { ok: false, reason: "never_attempted" }; }
+}
+
 export async function publishSummarySnapshot(env, now) {
   const token = await getGitHubToken(env).catch(() => null);
-  if (!token) return { ok: false, reason: "no_token" };
+  if (!token) return recordSnapshotResult(env, now, { ok: false, reason: "no_token" });
   const owner = env.ADMIN_LOGIN || "Coronitaa";
   const api = `https://api.github.com/repos/${owner}/${owner}.github.io/contents/community/summary.json`;
   const headers = {
@@ -932,7 +948,12 @@ export async function publishSummarySnapshot(env, now) {
       ...(sha && { sha }),
     }),
   }).catch(() => null);
-  return { ok: Boolean(putRes?.ok), status: putRes?.status ?? 0 };
+  const errBody = putRes && !putRes.ok ? await putRes.json().catch(() => null) : null;
+  return recordSnapshotResult(env, now, {
+    ok: Boolean(putRes?.ok),
+    status: putRes?.status ?? 0,
+    ...(errBody?.message && { message: String(errBody.message).slice(0, 200) }),
+  });
 }
 
 export async function communityGame(env, rawAppId) {
