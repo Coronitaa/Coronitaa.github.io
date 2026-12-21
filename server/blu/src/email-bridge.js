@@ -261,7 +261,7 @@ export async function sendIssueCreatedEmail(env, { to, repo, issueNumber, issueU
     subject,
     text,
     html,
-    replyTo: "issues@coronas.studio",
+    replyTo: await buildReplyAddress(env, repo, issueNumber),
     references: tid,
   }).catch(() => {});
 }
@@ -322,7 +322,7 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
     await sendEmail(env, {
       to: info.contact_email,
       subject: `Re: [${repoName} #${issueNum}] ${info.game_name}`,
-      replyTo: "issues@coronas.studio",
+      replyTo: await buildReplyAddress(env, repoName, issueNum),
       inReplyTo: tid,
       references: tid,
       html,
@@ -354,7 +354,7 @@ export async function handleGitHubWebhook(request, env, onCacheInvalidate) {
     await sendEmail(env, {
       to: info.contact_email,
       subject: `Re: [${repoName} #${issueNum}] ${info.game_name} (${stateEs})`,
-      replyTo: "issues@coronas.studio",
+      replyTo: await buildReplyAddress(env, repoName, issueNum),
       inReplyTo: tid,
       references: tid,
       html,
